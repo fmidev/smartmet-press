@@ -163,6 +163,7 @@ BOOST_AUTO_TEST_CASE(postscript_text)
   BOOST_CHECK_EQUAL(DaliPostScriptText("+18\\260C"), "+18\u00b0C");  // degree sign
   BOOST_CHECK_EQUAL(DaliPostScriptText("\\226"), "\u2013");
   BOOST_CHECK_EQUAL(DaliPostScriptText("\\(a\\)\\\\"), "(a)\\");
+  BOOST_CHECK_EQUAL(DaliPostScriptText("-\\_"), "- ");  // AddAfter = \_ (a newspaper definition)
   BOOST_CHECK_EQUAL(DaliPostScriptText("P\xe4iv\xe4"), "P\u00e4iv\u00e4");
   BOOST_CHECK_EQUAL(DaliPostScriptText("p\xe4iv\xe4", 1), "P\u00c4IV\u00c4");
   BOOST_CHECK_EQUAL(DaliPostScriptText("KLO", -1), "klo");

@@ -66,8 +66,11 @@ std::string DaliPostScriptText(const std::string& theLatin1, int theCase)
         i += n;
         continue;
       }
+      // qdpress replaces every '_' by a space before writing
+      // (NFmiPressText::WritePSUpdatingSubText, NFmiTextParamRect::Construct), so "\_" is "\ ", a
+      // space in PostScript
       const char next = theLatin1[++i];
-      bytes += (next == 'n' ? '\n' : next == 't' ? '\t' : next);
+      bytes += (next == 'n' ? '\n' : next == 't' ? '\t' : next == '_' ? ' ' : next);
       continue;
     }
     bytes += (c == '_' ? ' ' : c);
