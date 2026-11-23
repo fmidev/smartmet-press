@@ -39,6 +39,18 @@
 namespace
 {
 // Enum names (without the class) of the keywords the conversion of each object kind handles
+// #Map (NFmiPressArea) keywords
+const std::set<std::string> kMapNames = {"dMapArea",
+                                         "dSegmentMapArea",
+                                         "dProjection",
+                                         "dLonLatCornerNames",
+                                         "dLonLatCorners",
+                                         "dXYCorners",
+                                         "dWorldXYCorners",
+                                         "dOrientation",
+                                         "dTrueLat",
+                                         "dEnd"};
+
 const std::set<std::string> kTextNames = {"dTextObject",
                                           "dColumnTextObject",
                                           "dTextString",
@@ -384,6 +396,14 @@ void NFmiDaliWriter::Convert(Block& theBlock)
   }
   else if (kind == "segment")
     ConvertSegment(theBlock);
+  else if (kind == "map")
+  {
+    // The map is used for the places of map placed stations (pointgrid locations)
+    theBlock.notes.push_back(
+        "#Map: used for the station places of map placed segments (pointgrid locations); no "
+        "layer");
+    MarkHandled(theBlock.start, theBlock.end, &kMapNames);
+  }
   else if (kind == "nameday")
     theBlock.notes.push_back(
         "#NameDay is not converted: Dali has no name day source (report item of milestone 4)");
@@ -1086,6 +1106,11 @@ void NFmiDaliWriter::AddImage(Block& theBlock,
   const double right = std::max(c1.X(), c2.X());
   const double bottom = std::min(c1.Y(), c2.Y());
   const double top = std::max(c1.Y(), c2.Y());
+
+  // A matplotlib graph partial: a chart layer instead of the image
+  if (found && theImage->itsRotatingAngle == 0 && theImage->itsClippingRect.IsEmpty() &&
+      AddChart(theBlock, theGroup, file, box, left, top, right - left, top - bottom))
+    return;
 
   // Top left corner of the artwork on the page, rotated about the rotating point
   NFmiPoint corner(left, top);

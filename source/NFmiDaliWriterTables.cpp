@@ -46,42 +46,6 @@
 #include <functional>
 #include <sstream>
 
-// ----------------------------------------------------------------------
-/*!
- * A converted cell: one or more Dali cells at an offset from the station
- * point, plus what decides where it is drawn
- */
-// ----------------------------------------------------------------------
-
-struct NFmiDaliWriter::TableCell
-{
-  struct Part
-  {
-    Json::Value json;  // the Dali cell without dx/dy/active_*
-    double dx = 0;     // offset of the anchor from the station point (page, y down)
-    double dy = 0;
-  };
-
-  std::string kind;  // number, text, symbol, multisymbol, time, image
-  std::string qid;   // for notes
-  std::vector<Part> parts;
-  int relHour = 0;                // momentary cell hour relative to the segment hour
-  bool stationActivity = false;   // StationTableActive applies (#Number, #Time)
-  std::set<std::string> handled;  // enum names of the converted keywords
-  std::vector<std::string> notes;
-
-  // time cells: the header format and class
-  std::string timeFormat;
-  std::string timeClass;
-
-  // fixed symbols (#FixedSymbol in #Parameters): image layers
-  std::string symbol;
-  double x = 0;  // top left corner relative to the station point
-  double y = 0;
-  double width = 0;
-  double height = 0;
-};
-
 namespace
 {
 const double kTolerance = 0.01;
@@ -583,7 +547,8 @@ void NFmiDaliWriter::AddColourClasses(NFmiParamRect* theRect, TableCell& theCell
 bool NFmiDaliWriter::MakeCell(Block& theBlock,
                               NFmiPressParam* theParam,
                               NFmiParamRect* theRect,
-                              TableCell& theCell)
+                              TableCell& theCell,
+                              bool theAreaOperation)
 {
   auto& r = *theRect;
   theCell.relHour = r.itsFirstPlotHours - theParam->itsFirstPlotHours;
@@ -591,9 +556,15 @@ bool NFmiDaliWriter::MakeCell(Block& theBlock,
     theCell.handled.insert("dHour");
 
   // Features no cell type converts
-  if (r.itsAreaModifier != kNoneModifier || r.IsMaxMinPlotting())
+  if (r.IsMaxMinPlotting())
   {
-    theCell.notes.push_back("area operation / extreme plotting: extreme layer (Task 8)");
+    theCell.notes.push_back(
+        "Extremes (local maxima and minima plotted on a map) are not converted");
+    return false;
+  }
+  if (r.itsAreaModifier != kNoneModifier && !theAreaOperation)
+  {
+    theCell.notes.push_back("area operation outside an area operation segment is not converted");
     return false;
   }
   if (r.fPutInStorage)
@@ -674,16 +645,24 @@ bool NFmiDaliWriter::MakeCell(Block& theBlock,
   }
 
   bool ok = false;
-  if (dynamic_cast<NFmiSunTimeParamRect*>(theRect) != nullptr ||
-      dynamic_cast<NFmiExtremeTimeParamRect*>(theRect) != nullptr ||
+  if (dynamic_cast<NFmiExtremeTimeParamRect*>(theRect) != nullptr ||
       dynamic_cast<NFmiExtremePlaceParamRect*>(theRect) != nullptr ||
       dynamic_cast<NFmiSubstituteParamRect*>(theRect) != nullptr ||
       dynamic_cast<NFmiScalingParamRect*>(theRect) != nullptr)
   {
-    theCell.notes.push_back(theCell.kind + " is not converted (sun times, extremes: Task 8)");
+    theCell.notes.push_back(theCell.kind + " is not converted");
     return false;
   }
-  if (dynamic_cast<NFmiTimeParamRect*>(theRect) != nullptr)
+  if (auto* sun = dynamic_cast<NFmiSunTimeParamRect*>(theRect))
+  {
+    // NFmiSunTimeParamRect::TimeToWrite: the sun event of the segment time at the station,
+    // drawn as a timetext layer per station and time
+    ok = MakeTimeCell(theBlock, theRect, theCell);
+    theCell.kind = "suntime";
+    theCell.sunrise = sun->fIsSunRise;
+    theCell.handled.insert({"dSunTime", "dSunRise", "dSunSet"});
+  }
+  else if (dynamic_cast<NFmiTimeParamRect*>(theRect) != nullptr)
     ok = MakeTimeCell(theBlock, theRect, theCell);
   else if (dynamic_cast<NFmiNumberParamRect*>(theRect) != nullptr)
     ok = MakeNumberCell(theBlock, theRect, theCell);
@@ -696,7 +675,8 @@ bool NFmiDaliWriter::MakeCell(Block& theBlock,
   if (!ok)
     return false;
 
-  if (theCell.kind != "time" && theCell.kind != "image" && theCell.kind != "multisymbol")
+  if (theCell.kind != "time" && theCell.kind != "suntime" && theCell.kind != "image" &&
+      theCell.kind != "multisymbol")
     AddAggregate(theBlock, theRect, theCell);
   else if (theCell.kind == "multisymbol" && r.itsModifier != kNoneModifier)
     theCell.notes.push_back(
@@ -953,6 +933,28 @@ bool NFmiDaliWriter::MakeTimeCell(Block& /* theBlock */, NFmiParamRect* theRect,
   theCell.timeFormat = format.format;
   theCell.kind = "time";
   theCell.stationActivity = true;
+  theCell.finnishTimezone = time->fFinnishTimezone;
+  if (time->fFinnishTimezone)
+    theCell.handled.insert("dFinnishTimezone");
+  if (time->fParenthesis)
+  {
+    theCell.timeFormat = "(" + theCell.timeFormat + ")";
+    theCell.handled.insert("dParenthesis");
+  }
+  // NFmiTextParamRect::Construct: AddInFront + time + AddAfter ('%' is literal in the format)
+  auto literal = [](const std::string& theLatin1)
+  {
+    std::string out;
+    for (char c : DaliPostScriptText(theLatin1))
+      out += (c == '%' ? std::string("%%") : std::string(1, c));
+    return out;
+  };
+  if (time->itsAddInFront.IsValue() || time->itsAddAfter.IsValue())
+  {
+    theCell.timeFormat =
+        literal(Str(time->itsAddInFront)) + theCell.timeFormat + literal(Str(time->itsAddAfter));
+    theCell.handled.insert({"dAddTextInFront", "dAddTextAfter"});
+  }
   TableCell::Part part;
   theCell.parts.push_back(part);
   theCell.handled.insert({"dTime",
@@ -1294,6 +1296,145 @@ Json::Value NFmiDaliWriter::MultiSymbolRules(Block& /* theBlock */,
 
 // ----------------------------------------------------------------------
 /*!
+ * The geometry of a cell relative to the station point: the group rectangle centred on the
+ * station point (NFmiSymbolGroup::WritePS), the text anchor and baseline
+ * (NFmiTextParamRect::WriteCode) or the symbol transform (NFmiWritePSConcat)
+ */
+// ----------------------------------------------------------------------
+
+void NFmiDaliWriter::PlaceCell(Block& theBlock,
+                               NFmiPressParam* theParam,
+                               NFmiParamRect* theRect,
+                               std::size_t theStart,
+                               std::size_t theEnd,
+                               TableCell& theCell)
+{
+  auto& cell = theCell;
+  NFmiParamRect* rect = theRect;
+  const NFmiPoint scaling = itsProduct.itsScale.GetScaling();
+  const double gw = theParam->itsSymbols.itsRectSize.X() * scaling.X();
+  const double gh = theParam->itsSymbols.itsRectSize.Y() * scaling.Y();
+  // the group rectangle of a station at the PostScript origin
+  const NFmiRect groupRect(-gw / 2, gh / 2, gw / 2, -gh / 2);
+  const NFmiRect r = groupRect.ToAbs(NFmiRect(rect->TopLeft(), rect->BottomRight()));
+  if (auto* text = dynamic_cast<NFmiTextParamRect*>(rect))
+  {
+    // NFmiTextParamRect::WriteCode
+    const double size = r.Height();
+    double x = r.Left() + r.Width() / 2;
+    const int alignment = text->GetTextAlignment();
+    if (!rect->fNewScaling && alignment == kRight)
+      x = r.Right();
+    else if (!rect->fNewScaling && alignment == kLeft)
+      x = r.Left();
+    const double y = r.Top() + 0.147 * size;
+    const std::string cls = CellClass(
+        theBlock, Str(text->GetFont()), text->GetColor(), size, alignment, text->itsRelCharWidth);
+    if (text->itsRelCharWidth != 0)
+      cell.handled.insert("dRelCharWidth");
+    for (auto& part : cell.parts)
+    {
+      part.dx = x;
+      part.dy = -y;
+      if (cell.kind != "time" && cell.kind != "suntime")
+        part.json["class"] = cls;
+    }
+    if (cell.kind == "time" || cell.kind == "suntime")
+      cell.timeClass = cls;
+  }
+  else if (auto* symbol = dynamic_cast<NFmiSymbolParamRect*>(rect))
+  {
+    // NFmiSymbolParamRect::WritePS: definition box -> cell rectangle
+    const NFmiRectScale scale(symbol->itsDefToProductScale.GetStartScales(), r);
+    const double xs = scale.GetXScaling();
+    const double ys = scale.GetYScaling();
+    if (cell.kind != "image" && std::fabs(xs - ys) > 1e-6 * std::max(1.0, std::fabs(xs)))
+      cell.notes.push_back("the symbol is scaled " + DaliJson::FormatNumber(xs) + " x " +
+                           DaliJson::FormatNumber(ys) +
+                           " (SizeFactor with two values): Dali scales uniformly by the width");
+    const NFmiPoint origin = scale.Scale(NFmiPoint(0, 0));
+    const NFmiPoint centre = scale.GetEndCenter();
+    if (cell.kind == "image")
+    {
+      // the artwork box through the same scale
+      const std::string set = Str(symbol->itsSymbolSetName);
+      bool found = false;
+      const std::string file = NFmiSettings::Optional<std::string>("press::path", "") +
+                               "/symbols/" + set + "/" + cell.symbol + ".ai";
+      double box[4] = {0, 0, 40, 40};
+      {
+        std::ifstream in(file, std::ios::in | std::ios::binary);
+        std::string line;
+        while (in && std::getline(in, line))
+          if (line.rfind("%%BoundingBox:", 0) == 0)
+          {
+            std::istringstream s(line.substr(14));
+            if (s >> box[0] >> box[1] >> box[2] >> box[3])
+            {
+              found = true;
+              break;
+            }
+          }
+      }
+      const NFmiPoint c1 = scale.Scale(NFmiPoint(box[0], box[1]));
+      const NFmiPoint c2 = scale.Scale(NFmiPoint(box[2], box[3]));
+      const std::string name =
+          DaliJson::Latin1ToUtf8("converted/symbols/" + set + "/" + cell.symbol);
+      std::ostringstream line;
+      line << "ai\t" << name << "\t" << DaliJson::Latin1ToUtf8(file) << "\t";
+      if (found)
+        line << box[0] << " " << box[1] << " " << box[2] << " " << box[3];
+      else
+        cell.notes.push_back("symbol `" + DaliJson::Latin1ToUtf8(file) +
+                             "` not found (qdpress draws nothing)");
+      itsAssets.insert(line.str());
+      cell.symbol = name;
+      cell.x = std::min(c1.X(), c2.X());
+      cell.y = -std::max(c1.Y(), c2.Y());
+      cell.width = std::fabs(c2.X() - c1.X());
+      cell.height = std::fabs(c2.Y() - c1.Y());
+    }
+    else
+    {
+      const bool rotating = (dynamic_cast<NFmiRotatingParamRect*>(rect) != nullptr);
+      for (auto& part : cell.parts)
+      {
+        part.dx = (rotating ? centre.X() : origin.X());
+        part.dy = -(rotating ? centre.Y() : origin.Y());
+        part.json["scale"] = DaliJson::Round(xs, 6);
+      }
+      if (cell.kind == "multisymbol")
+      {
+        Json::Value rules =
+            MultiSymbolRules(theBlock, rect, Str(symbol->itsSymbolSetName), theStart, theEnd, cell);
+        for (auto& part : cell.parts)
+        {
+          part.json["parameters"] = rules["parameters"];
+          if (rules.isMember("table"))
+            part.json["table"] = rules["table"];
+          else
+            part.json["rules"] = rules["rules"];
+          if (symbol->itsMissingString != nullptr)
+          {
+            bool found = false;
+            part.json["missing_symbol"] =
+                SymbolName(Str(symbol->itsSymbolSetName), Str(*symbol->itsMissingString), found);
+            cell.handled.insert("dMissingValueString");
+          }
+          if (symbol->fUseDayNightSymbols)
+          {
+            part.json["night"] = Json::Value(Json::objectValue);
+            cell.handled.insert("dIncludeNightSymbols");
+          }
+        }
+        cell.handled.insert({"dMultiMapping", "dMultiParams"});
+      }
+    }
+  }
+}
+
+// ----------------------------------------------------------------------
+/*!
  * A segment -> table layers
  */
 // ----------------------------------------------------------------------
@@ -1414,20 +1555,16 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
     return;
   }
 
-  // Map placed segments, area operations and level tables are other tasks
-  if (blockHas({"dStationPlaceOnMap",
-                "dStationNameOnMap",
-                "dStationLonLatOnMap",
-                "dStationPlaceMatrixOnMap",
-                "dStationsFromData",
-                "dStationsFromDataCropping",
-                "dSegmentMapArea",
-                "dCoordinatesFromMainMap"}))
-  {
-    theBlock.notes.push_back(
-        "Map placed stations: pointgrid (Task 7); the cells are not converted");
-    return;
-  }
+  // Map placed segments are pointgrids, area operations extremes
+  const std::set<std::string> mapNames = {"dStationPlaceOnMap",
+                                          "dStationNameOnMap",
+                                          "dStationLonLatOnMap",
+                                          "dStationPlaceMatrixOnMap",
+                                          "dStationsFromData",
+                                          "dStationsFromDataCropping",
+                                          "dSegmentMapArea",
+                                          "dCoordinatesFromMainMap"};
+  bool pointgrid = blockHas(mapNames);
   bool area = param.fIsAreaOperation;
   for (std::size_t i = 0; i < rects; i++)
     if (group.itsParamRects[i]->itsAreaModifier != kNoneModifier ||
@@ -1435,7 +1572,16 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
       area = true;
   if (area)
   {
-    theBlock.notes.push_back("Area operation segment: extreme layer (Task 8); not converted");
+    ConvertExtremes(theBlock, theParam, rectRanges, rangesOk);
+    segmentNames.insert({"dAreaOperation", "dDataNotNeeded"});
+    markSegment();
+    if (groupRange != nullptr)
+    {
+      std::size_t end = groupRange->end;
+      for (const auto& m : members)
+        end = std::min(end, m.start);
+      MarkHandled(groupRange->start, end, HandledSet({"dSymbolGroup", "dGroupSize"}));
+    }
     return;
   }
   if (param.fIsLevelLoop)
@@ -1458,19 +1604,7 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
     theBlock.notes.push_back("DistanceCheck is not supported");
 
   // ---- stations (NFmiPressParam::WritePS station loop)
-  struct Station
-  {
-    std::size_t index = 0;  // 1-based, as qdpress counts (GetCurrentStationStep)
-    double X = 0;           // page point (Dali coordinates)
-    double Y = 0;
-    std::string name;  // UTF-8
-    double lon = 0;
-    double lat = 0;
-    double offX = 0;  // locations[].dx/dy: from the regular position in the table
-    double offY = 0;
-    unsigned long ident = 0;
-    std::string defName;  // ISO-8859-1, as in the definition
-  };
+  using Station = SegmentStation;
   std::vector<Station> stations;
   std::vector<std::string> dropped;
   bool alternatingSize = false;
@@ -1557,13 +1691,7 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
   }
 
   // ---- time steps (NFmiPressParam::WritePS time loop)
-  struct Step
-  {
-    int index = 0;  // 1-based
-    double dX = 0;  // offset of the station point (page)
-    double dY = 0;
-    NFmiMetTime time;
-  };
+  using Step = SegmentStep;
   std::vector<Step> steps;
   {
     NFmiPoint movement(0, 0);
@@ -1661,12 +1789,12 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
   }
 
   // Stations placed one by one (most runs of one station) are a map, not a table
-  if (runs.size() > 1 && 2 * stations.size() < 3 * runs.size())
+  if (!pointgrid && runs.size() > 1 && 2 * stations.size() < 3 * runs.size())
   {
     theBlock.notes.push_back("Stations placed one by one (" + std::to_string(stations.size()) +
                              " stations in " + std::to_string(runs.size()) +
-                             " rows/columns): pointgrid (Task 7); the cells are not converted");
-    return;
+                             " rows/columns): pointgrid");
+    pointgrid = true;
   }
 
   // One table: the lines one after another, the spacing of the longest line; a station off the
@@ -1714,11 +1842,6 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
   // ---- cells
   std::vector<TableCell> cells(rects);
   std::vector<bool> made(rects, false);
-  const NFmiPoint scaling = itsProduct.itsScale.GetScaling();
-  const double gw = group.itsRectSize.X() * scaling.X();
-  const double gh = group.itsRectSize.Y() * scaling.Y();
-  // the group rectangle of a station at the PostScript origin
-  const NFmiRect groupRect(-gw / 2, gh / 2, gw / 2, -gh / 2);
   for (std::size_t i = 0; i < rects; i++)
   {
     NFmiParamRect* rect = group.itsParamRects[i];
@@ -1735,134 +1858,17 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
       continue;
     }
 
-    const NFmiRect r = groupRect.ToAbs(NFmiRect(rect->TopLeft(), rect->BottomRight()));
-    if (auto* text = dynamic_cast<NFmiTextParamRect*>(rect))
-    {
-      // NFmiTextParamRect::WriteCode
-      const double size = r.Height();
-      double x = r.Left() + r.Width() / 2;
-      const int alignment = text->GetTextAlignment();
-      if (!rect->fNewScaling && alignment == kRight)
-        x = r.Right();
-      else if (!rect->fNewScaling && alignment == kLeft)
-        x = r.Left();
-      const double y = r.Top() + 0.147 * size;
-      const std::string cls = CellClass(
-          theBlock, Str(text->GetFont()), text->GetColor(), size, alignment, text->itsRelCharWidth);
-      if (text->itsRelCharWidth != 0)
-        cell.handled.insert("dRelCharWidth");
-      for (auto& part : cell.parts)
-      {
-        part.dx = x;
-        part.dy = -y;
-        if (cell.kind != "time")
-          part.json["class"] = cls;
-      }
-      if (cell.kind == "time")
-        cell.timeClass = cls;
-    }
-    else if (auto* symbol = dynamic_cast<NFmiSymbolParamRect*>(rect))
-    {
-      // NFmiSymbolParamRect::WritePS: definition box -> cell rectangle
-      const NFmiRectScale scale(symbol->itsDefToProductScale.GetStartScales(), r);
-      const double xs = scale.GetXScaling();
-      const double ys = scale.GetYScaling();
-      if (cell.kind != "image" && std::fabs(xs - ys) > 1e-6 * std::max(1.0, std::fabs(xs)))
-        cell.notes.push_back("the symbol is scaled " + DaliJson::FormatNumber(xs) + " x " +
-                             DaliJson::FormatNumber(ys) +
-                             " (SizeFactor with two values): Dali scales uniformly by the width");
-      const NFmiPoint origin = scale.Scale(NFmiPoint(0, 0));
-      const NFmiPoint centre = scale.GetEndCenter();
-      if (cell.kind == "image")
-      {
-        // the artwork box through the same scale
-        const std::string set = Str(symbol->itsSymbolSetName);
-        bool found = false;
-        const std::string file = NFmiSettings::Optional<std::string>("press::path", "") +
-                                 "/symbols/" + set + "/" + cell.symbol + ".ai";
-        double box[4] = {0, 0, 40, 40};
-        {
-          std::ifstream in(file, std::ios::in | std::ios::binary);
-          std::string line;
-          while (in && std::getline(in, line))
-            if (line.rfind("%%BoundingBox:", 0) == 0)
-            {
-              std::istringstream s(line.substr(14));
-              if (s >> box[0] >> box[1] >> box[2] >> box[3])
-              {
-                found = true;
-                break;
-              }
-            }
-        }
-        const NFmiPoint c1 = scale.Scale(NFmiPoint(box[0], box[1]));
-        const NFmiPoint c2 = scale.Scale(NFmiPoint(box[2], box[3]));
-        const std::string name =
-            DaliJson::Latin1ToUtf8("converted/symbols/" + set + "/" + cell.symbol);
-        std::ostringstream line;
-        line << "ai\t" << name << "\t" << DaliJson::Latin1ToUtf8(file) << "\t";
-        if (found)
-          line << box[0] << " " << box[1] << " " << box[2] << " " << box[3];
-        else
-          cell.notes.push_back("symbol `" + DaliJson::Latin1ToUtf8(file) +
-                               "` not found (qdpress draws nothing)");
-        itsAssets.insert(line.str());
-        cell.symbol = name;
-        cell.x = std::min(c1.X(), c2.X());
-        cell.y = -std::max(c1.Y(), c2.Y());
-        cell.width = std::fabs(c2.X() - c1.X());
-        cell.height = std::fabs(c2.Y() - c1.Y());
-      }
-      else
-      {
-        const bool rotating = (dynamic_cast<NFmiRotatingParamRect*>(rect) != nullptr);
-        for (auto& part : cell.parts)
-        {
-          part.dx = (rotating ? centre.X() : origin.X());
-          part.dy = -(rotating ? centre.Y() : origin.Y());
-          part.json["scale"] = DaliJson::Round(xs, 6);
-        }
-        if (cell.kind == "multisymbol")
-        {
-          const std::size_t start = (rangesOk ? rectRanges[i].start : 0);
-          const std::size_t end = (rangesOk ? rectRanges[i].end : 0);
-          Json::Value rules =
-              MultiSymbolRules(theBlock, rect, Str(symbol->itsSymbolSetName), start, end, cell);
-          for (auto& part : cell.parts)
-          {
-            part.json["parameters"] = rules["parameters"];
-            if (rules.isMember("table"))
-              part.json["table"] = rules["table"];
-            else
-              part.json["rules"] = rules["rules"];
-            if (symbol->itsMissingString != nullptr)
-            {
-              bool found = false;
-              part.json["missing_symbol"] =
-                  SymbolName(Str(symbol->itsSymbolSetName), Str(*symbol->itsMissingString), found);
-              cell.handled.insert("dMissingValueString");
-            }
-            if (symbol->fUseDayNightSymbols)
-            {
-              part.json["night"] = Json::Value(Json::objectValue);
-              cell.handled.insert("dIncludeNightSymbols");
-            }
-          }
-          cell.handled.insert({"dMultiMapping", "dMultiParams"});
-        }
-      }
-    }
+    PlaceCell(theBlock,
+              theParam,
+              rect,
+              (rangesOk ? rectRanges[i].start : 0),
+              (rangesOk ? rectRanges[i].end : 0),
+              cell);
     for (const auto& note : cell.notes)
       theBlock.notes.push_back(cell.qid + " (" + cell.kind + "): " + note);
   }
 
   // ---- station names (#StationName): offset of the text from the station point
-  struct NameText
-  {
-    double dx = 0;
-    double dy = 0;
-    std::string cls;
-  };
   std::vector<NameText> names;
   for (auto* text : stationTexts)
   {
@@ -1947,8 +1953,26 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
   const double gy = DaliJson::Round(theBlock.y);
   int tableCount = 0;
   int imageCount = 0;
+  int sunCount = 0;
   std::size_t namesDrawn = 0;
   bool timeHeaderNoteGiven = false;
+
+  if (pointgrid)
+  {
+    EmitPointgrids(theBlock, theParam, stations, steps, cells, made, names, relHours, producer);
+    namesDrawn = stations.size();
+    segmentNames.insert(mapNames.begin(), mapNames.end());
+    // a segment #Map (NFmiPressArea)
+    segmentNames.insert({"dDataNotNeeded",
+                         "dProjection",
+                         "dLonLatCornerNames",
+                         "dLonLatCorners",
+                         "dXYCorners",
+                         "dWorldXYCorners",
+                         "dOrientation",
+                         "dTrueLat"});
+    relHours.clear();  // no tables
+  }
 
   for (int relHour : relHours)
   {
@@ -2003,9 +2027,9 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
             continue;
           const auto& cell = cells[i];
           NFmiParamRect* rect = group.itsParamRects[i];
-          if (cell.kind != "image" && cell.relHour != relHour)
+          if (cell.kind != "image" && cell.kind != "suntime" && cell.relHour != relHour)
             continue;
-          if (cell.kind == "image" && relHour != 0)
+          if ((cell.kind == "image" || cell.kind == "suntime") && relHour != 0)
             continue;
           std::vector<int> locs;
           std::vector<int> stps;
@@ -2022,28 +2046,28 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
           {
             for (int l : locs)
               for (int k : stps)
+                EmitImageCell(
+                    theBlock, cell, run[l].X + tg[k].step.dX, run[l].Y + tg[k].step.dY, imageCount);
+            continue;
+          }
+          if (cell.kind == "suntime")
+          {
+            for (int l : locs)
+              for (int k : stps)
               {
-                const double px = run[l].X + tg[k].step.dX;
-                const double py = run[l].Y + tg[k].step.dY;
-                Json::Value image(Json::objectValue);
-                image["qid"] = theBlock.qid + "_image_" + std::to_string(++imageCount);
-                image["layer_type"] = "image";
-                image["symbol"] = cell.symbol;
-                image["x"] = DaliJson::Number(px + cell.x - gx);
-                image["y"] = DaliJson::Number(py + cell.y - gy);
-                image["width"] = DaliJson::Number(cell.width);
-                image["height"] = DaliJson::Number(cell.height);
-                theBlock.layers.append(image);
-                ++itsLayerCount;
+                SegmentStep step = tg[k].step;
+                EmitSunTime(theBlock, cell, run[l], step, sunCount);
               }
             continue;
           }
 
           if (cell.kind == "time" && !(locationsAreColumns ? rowHeader : columnHeader).isNull())
           {
-            theBlock.notes.push_back(cell.qid +
-                                     " (time): only one time cell can be the time header; this "
-                                     "one is not reproduced");
+            // a further time cell (the first one is the time header): a Dali time cell
+            const auto& part = cell.parts.front();
+            Json::Value json = TimeCell(theBlock, cell, run[locs.front()], part.dx, part.dy);
+            activeKeys(json, locs, stps);
+            cellsJson.append(json);
             continue;
           }
           if (cell.kind == "time")
@@ -2237,7 +2261,7 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
           "Stations or parameters absent from the data at conversion time are omitted from the "
           "table (qdpress draws nothing for them); convert again with complete data");
   }
-  if (lineCount > 1)
+  if (lineCount > 1 && !pointgrid)
     theBlock.notes.push_back("Stations on " + std::to_string(lineCount) +
                              " lines (blocks or gaps): one table with locations[].dx/dy");
   if (!names.empty() && namesDrawn < stations.size())

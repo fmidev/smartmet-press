@@ -124,9 +124,8 @@ host with production runs, point `press::outpath`, `press::logpath`, `press::tmp
     drawn station and time; `row_height`/`column_width` are the steps in points. Only a
     diagonal or irregular time step or cells with an own `Hour` still split a segment into
     several tables (reported with the reason). Segments with stations placed one by one
-    (fewer than 1.5 stations per row/column) and map placed stations (`PlaceOnMap`,
-    `StationNameOnMap`, `StationLonLat`, matrices, `#Map`) are `pointgrid` (Task 7), area
-    operations and `#ExtremePlace` `extreme` (Task 8), level tables are reported.
+    (fewer than 1.5 stations per row/column) and map placed stations are `pointgrid` layers,
+    area operations `extreme` layers (both below), level tables are reported.
   - **Cells**: `dx`/`dy` from the station point to the text anchor (`x` the centre, or the edge
     of an old style rectangle; baseline `0.147 * size` above the rectangle bottom) or to the
     symbol origin (`translate` of `NFmiWritePSConcat`, the Illustrator origin; the rotation
@@ -162,7 +161,13 @@ host with production runs, point `press::outpath`, `press::logpath`, `press::tmp
       `NFmiStationPoint::LocalTime`: Finnish time inside the Finland box, else the longitude
       offset) or `"Europe/Helsinki"` with `FinnishTimezone`, `tz_location` the drawn station.
       qdpress uses the WMO number table for stations with a WMO number: reported as an
-      approximation. Only one time cell per table can be the header.
+      approximation. The first time cell of a table is the header; further `#Time` cells (for
+      example the times of other stations or zones) are `time` cells with the same `tz` rule.
+    - `#SunTime` (`SunRise`/`SunSet`) → a `timetext` layer `kind: "sunrise"`/`"sunset"` per drawn
+      station and time (`<segment>_sun_<n>`): the station's lon/lat, `day` of the segment time,
+      the format as in time texts, the cell position and class. qdpress shows the station's
+      local time; Dali Finnish time (`press.tz`), reported for stations outside Finland. The
+      sun algorithms differ by 1-4 minutes (`Fmi::Astronomy`, known since milestone 3).
     - Mapping ranges: qdpress maps `lo - 1e-5 <= v <= hi + 1e-5`; Dali `symbols`/`texts` are
       `lolimit <= v < hilimit`: an integral single value is `value`, else `lolimit` is the
       limit (integral) or qdpress's bottom, `hilimit` the upper limit + 0.001 (below the data
@@ -180,9 +185,50 @@ host with production runs, point `press::outpath`, `press::logpath`, `press::tmp
     nothing for them); the segment report says so.
   - Not converted, listed per cell or segment: storage, ValueFactor, Rounding, intervals,
     probability, PrimaryData, DistanceCheck, ZeroWithMinus, DetachSign, ScaledSymbol,
-    `#Text` in `#Parameters`, `#SunTime`,
-    `#ExtremeTime` (Task 8), text MultiMapping, `ModifyTextBySeason`, `PlaceMoveAlternating`,
+    `#Text` in `#Parameters`, `#ExtremeTime`, `Extremes` (map maxima and minima), text
+    MultiMapping, `ModifyTextBySeason`, `PlaceMoveAlternating`,
     `AlternatingSizeFactor`, `RotatingAngle`, `VerticalLongitude`, `WeightedMean`.
+- **Map placed segments → `pointgrid` layers** (`source/NFmiDaliWriterPoints.cpp`): `PlaceOnMap`,
+  `StationNameOnMap`, `StationLonLat`, `StationPlaceMatrixOnMap`, `StationsFromData`, a segment
+  `#Map`, and segments whose stations are placed one by one. The stations are walked as for
+  tables (the same drawn stations, names and lon/lat); each location has the **data point**
+  (`longitude`/`latitude`: what qdpress reads, from the map for `PlaceOnMap`, from the data or
+  `Name2LongLat.txt` for named stations, as defined for `Station = name lon lat x y`) and the
+  **place** `{x, y}`: qdpress's resolved page point relative to the segment group (the `#Map`
+  corner pairing, product and station scaling are already in it). The cells are the table
+  cells with the same offsets from the station point (rotating symbols with the calm cell,
+  multisymbols, colour classes, aggregates); `StationTableActive` becomes `active_rows`
+  (location indexes), `TimeTableActive` leaves the cell out of the pointgrids of inactive
+  times. One pointgrid per time step and own cell hour (`<segment>_pointgrid_<n>`, places moved
+  by the time step), `at` with `day`, `hour` and `localtime` as the table `times` (`legacy`
+  with `UseStationsLocalTime`, the winter hour idiom as `product`). `#StationName` texts are
+  `name` cells in the pointgrid of the first time step, `#Time` cells `time` cells, `#SunTime`
+  and `#FixedSymbol` cells timetext and image layers per station. A pointgrid of point data gets
+  a fixed page projection (`EPSG:3067` of the page size): its places are page points and the
+  inherited `crs: "data"` needs gridded data. The `#Map` block itself is a group without
+  layers. Not converted: `VerticalLongitude` (the map north correction of rotating symbols),
+  `DistanceCheck`, `UseGridAsStationPointsCropping` thinning.
+- **Area operations → `extreme` layers**: a segment with `AreaMaximum`/`AreaMinimum` cells over
+  point data. qdpress computes every area operation cell over all stations and draws it at its
+  own place; each drawn cell is one `extreme` layer (`<segment>_extreme_<n>`) at the cell
+  position with the cell class: the value cell of the main parameter (the first area operation
+  that is not `Year`) `text: "{value}"` with the cell `format`, `missing` and colour
+  `classes`; a cell of another parameter (the record year `Year`) the companion `{year}` read at
+  the extreme's station (equal to qdpress's own extreme when the data has one station per time,
+  as the records data); `#ExtremePlace` `text: "{place}"` (`-` when missing); a `#Letter` with
+  one text for all values (the unit `°C`) that text with the colour classes. All layers have the
+  main parameter, `function` (`max`/`min`), `at` (the segment time) and the main cell's
+  `aggregate`. Area operations over gridded data (an area mask), sums and means are reported.
+  `MaxLength` and `Capitalize` of `#ExtremePlace` are reported.
+- **Graph partials → `chart` layers**: a `#SubImage` of a matplotlib partial listed in
+  `data/converter/charts.json` (`fractiles_<place>`, `month_precipitation_<place>`,
+  `year_precipitation_<place>`, from `partials/bin/do_*_graphs`/`do_*_precipitation_bars`)
+  becomes a `chart` layer instead of an image: the chart is the matplotlib figure (the
+  `translate`/`clipbox` of the EPS, not the rounded `%%BoundingBox`) mapped like the image, the
+  plot area the axes `[0.1, 0.18, 0.89, 0.78]` of the scripts as `margins`, the location and
+  language from the table, period, series, axes, grid and title from the template, the CSS
+  classes `chart_*` in `defs.styles`. The daily observations of the fractile graphs come from
+  `opendata_daily`, which is not querydata (reported: needs a data job).
 - **Fonts.** `data/converter/fonts.json` maps the PostScript font names of the definitions to CSS
   `font-family`, `font-weight` and `font-style` (Caslon Doric and the BentonSans substitutes as in
   the hand-built products). A font missing from the table is written with its PostScript name and
@@ -340,6 +386,11 @@ installed directory):
   `data/converter/make_aliases.py source data/converter/aliases.json`; regenerate it when keywords
   change.
 - `fonts.json`: PostScript font name → `{family, weight, style}` (CSS).
+- `charts.json`: graph partials → `chart` layers: `templates` (`fractiles`,
+  `month_precipitation`, `year_precipitation`: matplotlib `axes`, `period`, `series`, `x_axis`,
+  `y_axis`, `grid`, `frame`, `title`, report `notes`), `partials` (EPS base name → `template`,
+  `location` = the coordinates the production scripts use, `language`) and the `styles` of the
+  chart classes. Add a partial when a `do_*` script gets a new place.
 
 ## Batch conversion
 
@@ -368,16 +419,21 @@ prefixes, the alias table and the keyword scanner (`DaliWriterTest`), the time f
 table, the format masks, the text baseline, PostScript text decoding, colours, the font table and
 that every handled keyword exists (`DaliTextTest`); the directive to condition translation
 (dates, weekdays, run hours, switches, negations, conjunctions), the marker pairing, empty
-blocks, the winter hour idiom, hoisting and the settings file (`DaliConditionsTest`).
+blocks, the winter hour idiom, hoisting and the settings file (`DaliConditionsTest`); the
+matplotlib figure box, chart margins and the chart table (`DaliWriterTest`).
 
-## Golden check of tables
+## Golden check of tables, pointgrids, extremes and sun times
 
 `table_check.py prepare <product>.json <outdir>/mappings
-<customer dir>` writes the table layers of a converted product (with stub symbols, the rules
-files and settings for `$X` variables) into a bench customer directory;
-`table_check.py compare <qdpress EPS> <dali SVG>` compares every table text and symbol with what
-qdpress drew at the same page point (+-0.6 pt): texts (NUMBER, TEXT from data, StationName,
-time cells) by their anchor and string, symbols by their origin, name, rotation and scale.
+<customer dir> [--kinds table,pointgrid,extreme,sun,chart]` writes the layers of those kinds of
+a converted product (default tables; with stub symbols, the rules files and settings for `$X`
+variables) into a bench customer directory; `table_check.py compare <qdpress EPS> <dali SVG>`
+compares every text and symbol of those layers with what qdpress drew at the same page point
+(+-0.6 pt): texts (NUMBER, TEXT from data, StationName, time cells, ExtremePlace) by their
+anchor and string, symbols by their origin, name, rotation and scale.
+
+`chart_check.py <converted>.json <reference>.json [--producer OLD=NEW]` compares the chart layers
+with a hand-built reference (geometry, margins, location, period, series, axes, title).
 
 ## Golden check
 

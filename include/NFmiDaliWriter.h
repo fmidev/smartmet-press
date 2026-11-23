@@ -16,6 +16,7 @@
 #include "DaliText.h"
 
 #include <json/json.h>
+#include <newbase/NFmiMetTime.h>
 #include <cstddef>
 #include <deque>
 #include <map>
@@ -32,7 +33,6 @@ class NFmiPressImage;
 class NFmiPsSymbol;
 class NFmiRectScale;
 class NFmiPoint;
-class NFmiMetTime;
 struct FmiGenericColor;
 
 // ----------------------------------------------------------------------
@@ -144,6 +144,15 @@ std::vector<DaliKeywordToken> DaliScanKeywordTokens(const std::string& theText);
 // lists them as unknown.
 bool DaliIsEndMarker(const std::string& theLatin1Token);
 
+// The figure of a matplotlib EPS (graph partials): "x y translate" and "w h 0 0 clipbox" after
+// %%EndProlog give the page box {x, y, x + w, y + h}; the %%BoundingBox is that box rounded to
+// whole points. False (theBox unchanged) if the file is not such an EPS.
+bool DaliMatplotlibFigure(const std::string& theFile, double theBox[4]);
+
+// The chart margins of the matplotlib axes [left, bottom, width, height] (figure fractions) in a
+// chart of the given size: {left, right, top, bottom}
+Json::Value DaliChartMargins(const Json::Value& theAxes, double theWidth, double theHeight);
+
 // ----------------------------------------------------------------------
 /*!
  * The converter
@@ -242,8 +251,70 @@ class NFmiDaliWriter
     std::string member;  // the NFmiSymbolGroup enum of a group member (dNumber, ...)
   };
 
-  // A converted cell of a table (NFmiDaliWriterTables.cpp)
-  struct TableCell;
+  // A converted cell of a table or pointgrid: one or more Dali cells at an offset from the
+  // station point, plus what decides where it is drawn (NFmiDaliWriterTables.cpp)
+  struct TableCell
+  {
+    struct Part
+    {
+      Json::Value json;  // the Dali cell without dx/dy/active_*
+      double dx = 0;     // offset of the anchor from the station point (page, y down)
+      double dy = 0;
+    };
+
+    std::string kind;  // number, text, symbol, multisymbol, time, suntime, image
+    std::string qid;   // for notes
+    std::vector<Part> parts;
+    int relHour = 0;                // momentary cell hour relative to the segment hour
+    bool stationActivity = false;   // StationTableActive applies (#Number, #Time)
+    std::set<std::string> handled;  // enum names of the converted keywords
+    std::vector<std::string> notes;
+
+    // time cells: the format and class
+    std::string timeFormat;
+    std::string timeClass;
+    bool finnishTimezone = false;  // FinnishTimezone: Finnish time instead of the station's
+    bool sunrise = false;          // suntime: sunrise (else sunset)
+
+    // fixed symbols (#FixedSymbol in #Parameters): image layers
+    std::string symbol;
+    double x = 0;  // top left corner relative to the station point
+    double y = 0;
+    double width = 0;
+    double height = 0;
+  };
+
+  // A station of a segment as qdpress draws it (NFmiPressParam::WritePS station loop)
+  struct SegmentStation
+  {
+    std::size_t index = 0;  // 1-based, as qdpress counts (GetCurrentStationStep)
+    double X = 0;           // page point (Dali coordinates)
+    double Y = 0;
+    std::string name;  // UTF-8
+    double lon = 0;
+    double lat = 0;
+    double offX = 0;  // locations[].dx/dy: from the regular position in the table
+    double offY = 0;
+    unsigned long ident = 0;
+    std::string defName;  // ISO-8859-1, as in the definition
+  };
+
+  // A time step of a segment (NFmiPressParam::WritePS time loop)
+  struct SegmentStep
+  {
+    int index = 0;  // 1-based
+    double dX = 0;  // offset of the station point (page)
+    double dY = 0;
+    NFmiMetTime time;
+  };
+
+  // #StationName: the text offset from the station point and its class
+  struct NameText
+  {
+    double dx = 0;
+    double dy = 0;
+    std::string cls;
+  };
 
   // Object conversion (NFmiDaliWriterObjects.cpp)
   void Convert(Block& theBlock);
@@ -283,7 +354,51 @@ class NFmiDaliWriter
   bool MakeCell(Block& theBlock,
                 NFmiPressParam* theParam,
                 NFmiParamRect* theRect,
-                TableCell& theCell);
+                TableCell& theCell,
+                bool theAreaOperation = false);
+  void PlaceCell(Block& theBlock,
+                 NFmiPressParam* theParam,
+                 NFmiParamRect* theRect,
+                 std::size_t theStart,
+                 std::size_t theEnd,
+                 TableCell& theCell);
+  Json::Value TimeCell(Block& theBlock,
+                       const TableCell& theCell,
+                       const SegmentStation& theStation,
+                       double theDx,
+                       double theDy);
+
+  // Map placed segments -> pointgrid layers, sun times -> timetext layers, area operations ->
+  // extreme layers, graph partials -> chart layers (NFmiDaliWriterPoints.cpp)
+  void EmitPointgrids(Block& theBlock,
+                      NFmiPressParam* theParam,
+                      const std::vector<SegmentStation>& theStations,
+                      const std::vector<SegmentStep>& theSteps,
+                      const std::vector<TableCell>& theCells,
+                      const std::vector<bool>& theMade,
+                      const std::vector<NameText>& theNames,
+                      const std::set<int>& theRelHours,
+                      const std::string& theProducer);
+  void EmitSunTime(Block& theBlock,
+                   const TableCell& theCell,
+                   const SegmentStation& theStation,
+                   const SegmentStep& theStep,
+                   int& theCounter);
+  void EmitImageCell(
+      Block& theBlock, const TableCell& theCell, double theX, double theY, int& theCounter);
+  void ConvertExtremes(Block& theBlock,
+                       NFmiPressParam* theParam,
+                       const std::vector<SubRange>& theRectRanges,
+                       bool theRangesOk);
+  bool AddChart(Block& theBlock,
+                const Group& theGroup,
+                const std::string& theFile,
+                const double theBox[4],
+                double theLeft,
+                double theTop,
+                double theWidth,
+                double theHeight);
+  const Json::Value& Charts();
   bool MakeNumberCell(Block& theBlock, NFmiParamRect* theRect, TableCell& theCell);
   bool MakeLetterCell(Block& theBlock, NFmiParamRect* theRect, TableCell& theCell);
   bool MakeSymbolCell(Block& theBlock, NFmiParamRect* theRect, TableCell& theCell);
@@ -355,6 +470,8 @@ class NFmiDaliWriter
   std::deque<std::set<std::string>> itsHandledSets;    // owners of HandledRange::names
   std::map<std::string, double> itsVariables;          // $# variables of season_status.txt
   bool itsVariablesRead = false;
+  Json::Value itsCharts;  // data/converter/charts.json (graph partials -> chart templates)
+  bool itsChartsRead = false;
 };
 
 // ======================================================================

@@ -4,8 +4,11 @@
 #include "DaliJson.h"
 #include "NFmiDaliWriter.h"
 #include <boost/test/included/unit_test.hpp>
+#include <cstdio>
+#include <fstream>
 #include <list>
 #include <string>
+#include <unistd.h>
 
 std::list<std::string> errors;  // defined by qdpress.cpp in the program
 
@@ -147,4 +150,76 @@ BOOST_AUTO_TEST_CASE(keyword_scanner)
   BOOST_CHECK(DaliIsEndMarker("#"));
   BOOST_CHECK(!DaliIsEndMarker("#Segment"));
   BOOST_CHECK(!DaliIsEndMarker("End"));
+}
+
+// The figure of a matplotlib EPS: the BoundingBox is rounded, the translate and clipbox are exact
+BOOST_AUTO_TEST_CASE(matplotlib_figure)
+{
+  const std::string file = "/tmp/DaliWriterTest_" + std::to_string(getpid()) + ".eps";
+  {
+    std::ofstream out(file);
+    out << "%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 241 367 370 424\n"
+           "%%EndComments\n/x 1 def\n1 2 translate\n%%EndProlog\nmpldict begin\n"
+           "241.2 367.2 translate\n129.6 57.6 0 0 clipbox\ngsave\n0 0 m\n";
+  }
+  double box[4] = {241, 367, 370, 424};
+  BOOST_CHECK(DaliMatplotlibFigure(file, box));
+  BOOST_CHECK_CLOSE(box[0], 241.2, 1e-9);
+  BOOST_CHECK_CLOSE(box[1], 367.2, 1e-9);
+  BOOST_CHECK_CLOSE(box[2], 370.8, 1e-9);
+  BOOST_CHECK_CLOSE(box[3], 424.8, 1e-9);
+  std::remove(file.c_str());
+
+  // not a matplotlib EPS: unchanged
+  double other[4] = {1, 2, 3, 4};
+  BOOST_CHECK(!DaliMatplotlibFigure("/nonexistent.eps", other));
+  BOOST_CHECK_EQUAL(other[0], 1);
+  BOOST_CHECK_EQUAL(other[3], 4);
+}
+
+// plot_fractiles axes [0.1, 0.18, 0.89, 0.78] in the HS Kaisaniemi graph (109.39 x 81.76 pt)
+BOOST_AUTO_TEST_CASE(chart_margins)
+{
+  Json::Value axes(Json::arrayValue);
+  for (double v : {0.1, 0.18, 0.89, 0.78})
+    axes.append(v);
+  const auto m = DaliChartMargins(axes, 109.39, 81.76);
+  BOOST_CHECK_CLOSE(m["left"].asDouble(), 10.94, 1e-6);
+  BOOST_CHECK_CLOSE(m["right"].asDouble(), 1.09, 1e-6);
+  BOOST_CHECK_CLOSE(m["top"].asDouble(), 3.27, 1e-6);
+  BOOST_CHECK_CLOSE(m["bottom"].asDouble(), 14.72, 1e-6);
+}
+
+// data/converter/charts.json: every partial has a template with the chart keys and a location
+BOOST_AUTO_TEST_CASE(chart_table)
+{
+  const auto charts = DaliJson::ReadFile(kDataDir + "/charts.json");
+  BOOST_REQUIRE(charts["templates"].isObject());
+  BOOST_REQUIRE(charts["partials"].isObject());
+  BOOST_CHECK(charts["styles"].isObject());
+  for (const auto& name : charts["templates"].getMemberNames())
+  {
+    const auto& t = charts["templates"][name];
+    BOOST_TEST_CONTEXT(name)
+    {
+      BOOST_CHECK(t["axes"].isArray() && t["axes"].size() == 4);
+      BOOST_CHECK(t["period"].isObject());
+      BOOST_CHECK(t["series"].isArray() && !t["series"].empty());
+      for (const auto& s : t["series"])
+        BOOST_CHECK(s["class"].isString() &&
+                    charts["styles"].isMember("." + s["class"].asString()));
+    }
+  }
+  for (const auto& name : charts["partials"].getMemberNames())
+  {
+    const auto& p = charts["partials"][name];
+    BOOST_TEST_CONTEXT(name)
+    {
+      BOOST_CHECK(charts["templates"].isMember(p["template"].asString()));
+      BOOST_CHECK(name.rfind(p["template"].asString() + "_", 0) == 0);
+      BOOST_CHECK(p["location"]["longitude"].isNumeric());
+      BOOST_CHECK(p["location"]["latitude"].isNumeric());
+      BOOST_CHECK(p["language"].asString() == "fi" || p["language"].asString() == "sv");
+    }
+  }
 }

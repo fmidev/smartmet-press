@@ -1098,7 +1098,7 @@ std::string NFmiDaliWriter::MakeReport() const
   out << "- Language: " << itsLanguage << "\n";
   out << "- Top level objects: " << objectBlocks << " (each a group `g` with its translate)\n";
   out << "- Converted layers: " << itsLayerCount
-      << " (texts, time texts, images and tables; maps and extremes are not converted yet)\n";
+      << " (texts, time texts, images, tables, pointgrids, extremes, charts)\n";
   out << "- Objects the parser did not create: " << unknownObjects << "\n";
   out << "- Unsupported keyword occurrences: " << unhandled
       << " (distinct: " << unhandledCounts.size() << ")\n";
