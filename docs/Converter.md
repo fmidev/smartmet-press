@@ -254,9 +254,9 @@ objects inside it (`source/DaliConditions.cpp`).
 | `#ifSummer` | `{"switch": "summer"}` |
 | `#ifPollenPeriod` | `{"switch": "pollen_season"}` |
 | `#ifPollenOrSnowPeriod` | `{"switch": "pollen_or_snow_season"}` (no OR in Dali; reported) |
-| `#ifConditionDateDDMM-DDMM` | `{"dates": ["DDMM-DDMM"]}` (inclusive, wraps the year as in qdpress) |
+| `#ifConditionDateDDMM-DDMM` | `{"dates": ["DDMM-DDMM"], "on": "run"}` (inclusive, wraps the year as in qdpress) |
 | `#ifConditionHourN` | `{"min_run_hour": N}` |
-| `#ifConditionDayTuTh`, `#ifMonday` ... `#ifSunday` | `{"weekdays": [2, 4]}`, `{"weekdays": [1]}` ... (ISO) |
+| `#ifConditionDayTuTh`, `#ifMonday` ... `#ifSunday` | `{"weekdays": [2, 4], "on": "run"}`, `{"weekdays": [1], "on": "run"}` ... (ISO) |
 | `#ifNot...`, the `...Else` branch | the negation (below) |
 | `#Weekday OnlyIn <season>` | the season switch is added to the weekday conditions; other forms are resolved for the run day |
 
@@ -314,9 +314,11 @@ use the Dali request `time`, `runtime` and `dayshift`.
 **`$#` variables.** The preprocessor substitutes them (the report counts the substitutions);
 multisymbol cells whose rows match the include file keep them as `"$X"` settings variables.
 
-**Differences from qdpress.** qdpress evaluates weekday and date directives for the wall clock
-day (or the forced values of `season_status.txt`), not shifted by `Ennakko`/`-s`; Dali evaluates
-`weekdays` and `dates` for the product day, which includes `dayshift`.
+**Run day.** qdpress evaluates weekday and date directives for the wall clock day (or the
+forced values of `season_status.txt`), not shifted by `Ennakko`/`-s`. Every condition with
+`weekdays` or `dates` therefore has `"on": "run"`: Dali evaluates them on the day of the run time
+(`runtime` or the wall clock) in `press.tz` without `dayshift`. Switches are evaluated on the
+product day.
 
 **Verification** (`conditions_check.py` of the converter tools): `evaluate` keeps
 the groups whose conditions hold for a day, run hour and switches; `compare` compares that with

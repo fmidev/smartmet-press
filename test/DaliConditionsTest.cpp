@@ -92,11 +92,11 @@ BOOST_AUTO_TEST_CASE(directives)
                     R"({"switch":"pollen_season"})");
   // dates DDMM-DDMM, inclusive, wrapping the year
   BOOST_CHECK_EQUAL(Str(DaliConditionToJson(Directive("#ifConditionDate3103-2909"))),
-                    R"({"dates":["3103-2909"]})");
+                    R"({"dates":["3103-2909"],"on":"run"})");
   BOOST_CHECK_EQUAL(Str(DaliConditionToJson(Directive("#ifConditionDate0111-1504"))),
-                    R"({"dates":["0111-1504"]})");
+                    R"({"dates":["0111-1504"],"on":"run"})");
   BOOST_CHECK_EQUAL(Str(DaliConditionToJson(Directive("#ifConditionDate0101-3006"))),
-                    R"({"dates":["0101-3006"]})");
+                    R"({"dates":["0101-3006"],"on":"run"})");
   // run hour
   BOOST_CHECK_EQUAL(Str(DaliConditionToJson(Directive("#ifConditionHour14"))),
                     R"({"min_run_hour":14})");
@@ -104,13 +104,15 @@ BOOST_AUTO_TEST_CASE(directives)
                     R"({"min_run_hour":7})");
   // weekdays (ISO numbers)
   BOOST_CHECK_EQUAL(Str(DaliConditionToJson(Directive("#ifConditionDayTuTh"))),
-                    R"({"weekdays":[2,4]})");
+                    R"({"on":"run","weekdays":[2,4]})");
   BOOST_CHECK_EQUAL(Str(DaliConditionToJson(Directive("#ifConditionDaySuTuTh"))),
-                    R"({"weekdays":[2,4,7]})");
+                    R"({"on":"run","weekdays":[2,4,7]})");
   BOOST_CHECK_EQUAL(Str(DaliConditionToJson(Directive("#ifConditionDayMoWeFr"))),
-                    R"({"weekdays":[1,3,5]})");
-  BOOST_CHECK_EQUAL(Str(DaliConditionToJson(Directive("#ifMonday"))), R"({"weekdays":[1]})");
-  BOOST_CHECK_EQUAL(Str(DaliConditionToJson(Directive("#ifSunday"))), R"({"weekdays":[7]})");
+                    R"({"on":"run","weekdays":[1,3,5]})");
+  BOOST_CHECK_EQUAL(Str(DaliConditionToJson(Directive("#ifMonday"))),
+                    R"({"on":"run","weekdays":[1]})");
+  BOOST_CHECK_EQUAL(Str(DaliConditionToJson(Directive("#ifSunday"))),
+                    R"({"on":"run","weekdays":[7]})");
 
   DaliCondition c;
   std::string note;
@@ -119,7 +121,7 @@ BOOST_AUTO_TEST_CASE(directives)
   BOOST_CHECK(!note.empty());
   // invalid day names are ignored as by qdpress
   BOOST_CHECK(DaliDirectiveCondition("#ifConditionDayMoXx", c, note));
-  BOOST_CHECK_EQUAL(Str(DaliConditionToJson(c)), R"({"weekdays":[1]})");
+  BOOST_CHECK_EQUAL(Str(DaliConditionToJson(c)), R"({"on":"run","weekdays":[1]})");
   BOOST_CHECK(!note.empty());
   // no Dali condition: resolved as qdpress
   BOOST_CHECK(!DaliDirectiveCondition("#ifUnix", c, note));
@@ -143,20 +145,23 @@ BOOST_AUTO_TEST_CASE(negations_and_conjunctions)
   BOOST_CHECK_EQUAL(Conj({snow.Not()}), R"({"not":true,"switch":"snow_season"})");
   BOOST_CHECK_EQUAL(Conj({hour.Not()}), R"({"min_run_hour":14,"not":true})");
   // weekday and date negations are complements
-  BOOST_CHECK_EQUAL(Conj({monday.Not()}), R"({"weekdays":[2,3,4,5,6,7]})");
-  BOOST_CHECK_EQUAL(Conj({uv.Not()}), R"({"dates":["3009-3003"]})");
+  BOOST_CHECK_EQUAL(Conj({monday.Not()}), R"({"on":"run","weekdays":[2,3,4,5,6,7]})");
+  BOOST_CHECK_EQUAL(Conj({uv.Not()}), R"({"dates":["3009-3003"],"on":"run"})");
   // conjunctions
-  BOOST_CHECK_EQUAL(Conj({mowefr, monday.Not(), wednesday.Not()}), R"({"weekdays":[5]})");
-  BOOST_CHECK_EQUAL(Conj({uv, snow}), R"({"dates":["3103-2909"],"switch":"snow_season"})");
+  BOOST_CHECK_EQUAL(Conj({mowefr, monday.Not(), wednesday.Not()}),
+                    R"({"on":"run","weekdays":[5]})");
+  BOOST_CHECK_EQUAL(Conj({uv, snow}),
+                    R"({"dates":["3103-2909"],"on":"run","switch":"snow_season"})");
   // a negated switch cannot share a condition with other keys: a nested group
-  BOOST_CHECK_EQUAL(Conj({snow.Not(), uv}),
-                    R"({"dates":["3103-2909"]} AND {"not":true,"switch":"snow_season"})");
+  BOOST_CHECK_EQUAL(
+      Conj({snow.Not(), uv}),
+      R"({"dates":["3103-2909"],"on":"run"} AND {"not":true,"switch":"snow_season"})");
   BOOST_CHECK_EQUAL(Conj({hour, snow.Not()}),
                     R"({"min_run_hour":14} AND {"not":true,"switch":"snow_season"})");
   // two date ranges intersected
   BOOST_CHECK_EQUAL(Conj({Directive("#ifConditionDate2006-3007").Not(),
                           Directive("#ifConditionDate3107-3010").Not()}),
-                    R"({"dates":["3110-1906"]})");
+                    R"({"dates":["3110-1906"],"on":"run"})");
   BOOST_CHECK(Conj({}).empty());
 
   // satisfiability (pruning of impossible copies)

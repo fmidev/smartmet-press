@@ -508,6 +508,12 @@ bool DaliSatisfiable(const std::vector<DaliCondition>& theConditions)
   return false;
 }
 
+void DaliConditionOnRunDay(Json::Value& theJson)
+{
+  if (theJson.isMember("weekdays") || theJson.isMember("dates"))
+    theJson["on"] = "run";
+}
+
 Json::Value DaliConditionToJson(const DaliCondition& theCondition)
 {
   Json::Value json(Json::objectValue);
@@ -526,6 +532,7 @@ Json::Value DaliConditionToJson(const DaliCondition& theCondition)
     json["switch"] = theCondition.sw;
   if (theCondition.negated)
     json["not"] = true;
+  DaliConditionOnRunDay(json);
   return json;
 }
 
@@ -622,6 +629,8 @@ std::vector<Json::Value> DaliConditionJson(const std::vector<DaliCondition>& the
   }
   for (const auto& e : extras)
     rest.push_back(e);
+
+  DaliConditionOnRunDay(first);
 
   std::vector<Json::Value> result;
   if (first.empty() && rest.empty())

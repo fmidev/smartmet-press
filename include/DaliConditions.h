@@ -98,11 +98,16 @@ bool DaliSatisfiable(const std::vector<DaliCondition>& theConditions);
 // Dali "condition" objects whose AND is the AND of theConditions, the first one for the
 // object's own group, the others for nested groups (one Dali condition has one switch and one
 // "not"). Weekday and date negations are complemented, run hour limits become min_run_hour (with
-// "not" for an upper limit). Empty if the conjunction always holds.
+// "not" for an upper limit), weekdays and dates with "on": "run". Empty if the conjunction always
+// holds.
 std::vector<Json::Value> DaliConditionJson(const std::vector<DaliCondition>& theConditions);
 
 // One condition as a Dali "condition" object (keys and "not")
 Json::Value DaliConditionToJson(const DaliCondition& theCondition);
+
+// Adds "on": "run" to a Dali condition with weekdays or dates: qdpress evaluates its weekday and
+// date directives on the wall clock run day (-s shifts only the data days)
+void DaliConditionOnRunDay(Json::Value& theJson);
 
 // ----------------------------------------------------------------------
 /*!
