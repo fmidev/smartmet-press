@@ -31,6 +31,8 @@ enum NFmiRotatingParamRectObjects
 //! Undocumented
 class NFmiRotatingParamRect : public NFmi2SymbolParamRect
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiRotatingParamRect() override;
   NFmiRotatingParamRect();

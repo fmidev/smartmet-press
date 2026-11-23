@@ -28,6 +28,8 @@ enum NFmi2SymbolParamRectObjects
 //! Undocumented
 class NFmi2SymbolParamRect : public NFmiSymbolParamRect
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmi2SymbolParamRect() override;
   NFmi2SymbolParamRect();

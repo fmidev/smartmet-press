@@ -31,6 +31,8 @@ enum NFmiLetterParamRectObjects
 //! Undocumented
 class NFmiLetterParamRect : public NFmiTextParamRect
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiLetterParamRect() override;
 

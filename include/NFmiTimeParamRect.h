@@ -30,6 +30,8 @@ enum NFmiTimeParamRectObjects
 //! Undocumented
 class NFmiTimeParamRect : public NFmiTextParamRect
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiTimeParamRect() override;
   NFmiTimeParamRect();

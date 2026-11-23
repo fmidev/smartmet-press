@@ -57,6 +57,8 @@ const unsigned long maxNumOfColMaps = 20;
 
 class NFmiTextParamRect : public NFmiParamRect
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiTextParamRect() override;
 

@@ -26,6 +26,7 @@ host with production runs, point `press::outpath`, `press::logpath`, `press::tmp
 | `<outdir>/<product>.json` | The Dali product (UTF-8, keys sorted, deterministic for the same definition, data and day). |
 | `<outdir>/<product>.report.md` | What was not converted, see below. |
 | `<outdir>/<product>.assets.txt` | Asset manifest (EPS images, symbols, text files) for the asset batch, see below. |
+| `<outdir>/mappings/<table>.json` | Shared MultiMapping rules files of `multisymbol` cells (one per `.inc` and symbol set, the same contents from every product using them). They belong to `dali/customers/press/mappings/` of the customer. |
 
 `<product>` is the base name of the `.pre` file.
 
@@ -99,6 +100,76 @@ host with production runs, point `press::outpath`, `press::logpath`, `press::tmp
   `Background` is its EPS through the product scale. Symbols are named
   `converted/<product>/<file>` (EPS in the product's cnf directory), `converted/partials/<file>`
   (EPS elsewhere: generated partials), `converted/symbols/<symbol set>/<name>` (fixed symbols).
+- **Segments → `table` layers** (`source/NFmiDaliWriterTables.cpp`). The cells of a `#Segment`
+  with a station table (`Station`/`StationNewNaming` with `StationTable`, or own places) and a
+  `#Parameters` group become `table` layers in the segment group, with the geometry qdpress
+  draws (`NFmiSymbolGroup::WritePS`, `NFmiTextParamRect::WriteCode`, `NFmiWritePSConcat`):
+  - **Stations** are walked like `NFmiPressParam::WritePS`: lon/lat from the definition, the
+    point data (by name or ident) or `Name2LongLat.txt` (grid data); a station qdpress does not
+    draw (not in the data, `Tyhjä`/`None` placeholders, backup stations) is left out and listed.
+    The location `name` is the name qdpress prints (point data name, `StationNewNaming`).
+  - **Times**: the segment time steps (`TimeSeries`/`TimeTableRelative`/`TimeTable`) as
+    `times.days` (day offsets from the product day, `DayAndHour`) and `hour`; `localtime` is
+    `legacy` with `UseStationsLocalTime`, else `utc`.
+  - **Geometry**: the stations form rows (or columns, `transpose`) when they are on one line with
+    equal spacing, the times the other axis (equal spacing in page points). A table starts at the
+    first drawn station and time; `row_height`/`column_width` are the steps in points. A
+    segment that cannot be one Dali table is split into several table layers, and the report
+    says why: stations on several rows/columns, times with different hours (a Dali table has day
+    columns of one hour; e.g. 6-hourly steps give a table per hour of the day), cells with an own
+    `Hour` (a table per hour), a diagonal time step. Segments with stations placed one by one
+    (fewer than 1.5 stations per row/column) and map placed stations (`PlaceOnMap`,
+    `StationNameOnMap`, `StationLonLat`, matrices, `#Map`) are `pointgrid` (Task 7), area
+    operations and `#ExtremePlace` `extreme` (Task 8), level tables are reported.
+  - **Cells**: `dx`/`dy` from the station point to the text anchor (`x` the centre, or the edge
+    of an old style rectangle; baseline `0.147 * size` above the rectangle bottom) or to the
+    symbol origin (`translate` of `NFmiWritePSConcat`, the Illustrator origin; the rotation
+    centre for rotating symbols); `scale` the definition box (40 pt) to cell rectangle factor.
+    `StationTableActive` (`#Number`, `#Time`) and `TimeTableActive` become `active_rows`/
+    `active_columns` (rows/columns as drawn). Font, size, alignment and colour are CSS classes
+    `c<n>` in `defs.styles`; colour mappings value classes `v<n>` (sorted after `c<n>`, so their
+    fill wins).
+    - `#Number`/`#WindSpeed` → `number`: `format` from the printf format (`DaliTranslatePrintf`:
+      precision, `%+` → `plus: "always"`, `%(+)` → `"below_ten"`, `.(1)` → `whole_from: 0.95`,
+      literal text → prefix/suffix), `AddInFront`/`AddAfter`, `Parentheses`, `DotToComma` →
+      `decimal_separator` (`.` otherwise, the page default is `,`), the long minus → `minus`;
+      `missing.text` is what qdpress prints for a missing value (`-` through `Construct`).
+    - `#Letter` (and a `#Number` with `Mapping`) → `text` with `texts[]` from the mapping (`None`
+      → empty text); the `Missing` text is the missing text and a last catch-all entry.
+    - `#Symbol` → `symbol` with `symbols[]` from `Mapping` (`None` → an entry without a
+      symbol); `#RotatingSymbol`/`#WindDirection` → a rotated symbol cell (`rotate` by the
+      second parameter, offset 90: the definition symbol points west and qdpress rotates
+      `270 - direction`) plus an unrotated cell for the `NotRotatingRange` values.
+    - `#Symbol` with `MultiParams`/`MultiMapping` → `multisymbol`: the parameters and the rules
+      (`when` per parameter: `[lo, hi]` inclusive, `null` for "-" or a missing bound, a single
+      value `[v, v]`, `"$X"` for `$#X`, bounds >= 31690 (completed by qdpress at run time) as
+      the never matching `[1, 0]`; `None` → `null` symbol), `Missing` → `missing_symbol`,
+      `IncludeNightSymbols` → `night: {}`. When the rows equal the rows of an include file (found
+      in `press::incpath` with the `$#` variables of `season_status.txt` substituted), the rules
+      are written once to `mappings/converted/<inc>/<symbol set>.json` and the cell refers to
+      it with `table`; rows of the definition itself are inline `rules`.
+    - `#FixedSymbol` in `#Parameters` → an `image` layer per drawn station and time.
+    - `#Time` in `#Parameters` → the time header of the table (one location's time, offset to
+      its row/column), format as in time texts.
+    - Mapping ranges: qdpress maps `lo - 1e-5 <= v <= hi + 1e-5`; Dali `symbols`/`texts` are
+      `lolimit <= v < hilimit`: an integral single value is `value`, else `lolimit` is the
+      limit (integral) or qdpress's bottom, `hilimit` the upper limit + 0.001 (below the data
+      resolution, so a value on the qdpress upper limit maps the same; unit tested). Colour
+      mappings (`min <= v <= max`) become `classes` with `lolimit = min`, `hilimit = max +
+      0.001`.
+    - Time integration: `Maximum`/`Minimum`/`Mean`/`Sum` → `aggregate` (`hours`, `relative` for
+      `RelativeTime`, `years`, `allow_missing`, `temp_not_mean`, `backup_day` for
+      `UseBackupPreviousDay`).
+    - A parameter that is not in the segment data is drawn by qdpress as nothing: no cell.
+  - **Station names** (`#StationName`) are the location header (the row header, or the column
+    header when transposed) of the tables with the first time step; further `#StationName`s are
+    `name` cells. Dali always draws both headers: one qdpress does not draw gets the class
+    `hidden` (`display: none`).
+  - Not converted, listed per cell or segment: storage, ValueFactor, Rounding, intervals,
+    probability, PrimaryData, DistanceCheck, ZeroWithMinus, DetachSign, ScaledSymbol, a
+    `Missing` symbol of a single parameter `#Symbol`, `#Text` in `#Parameters`, `#SunTime`,
+    `#ExtremeTime` (Task 8), text MultiMapping, `ModifyTextBySeason`, `PlaceMoveAlternating`,
+    `AlternatingSizeFactor`, `RotatingAngle`, `VerticalLongitude`, `WeightedMean`.
 - **Fonts.** `data/converter/fonts.json` maps the PostScript font names of the definitions to CSS
   `font-family`, `font-weight` and `font-style` (Caslon Doric and the BentonSans substitutes as in
   the hand-built products). A font missing from the table is written with its PostScript name and
@@ -112,10 +183,10 @@ host with production runs, point `press::outpath`, `press::logpath`, `press::tmp
 
 | Column | Contents |
 |---|---|
-| kind | `eps` (product artwork in the cnf directory), `partial` (EPS generated elsewhere), `ai` (fixed symbol), `text` (text file of a `textblock`) |
+| kind | `eps` (product artwork in the cnf directory), `partial` (EPS generated elsewhere), `ai` (fixed symbol drawn as an `image` layer), `symbol` (a symbol of a table cell), `text` (text file of a `textblock`) |
 | symbol | The Dali symbol name the layer uses (`press.texts` name for `text`) |
 | source | The file read (UTF-8) |
-| viewbox | `llx lly urx ury`: the `%%BoundingBox` the layer was positioned with; the viewBox of the converted SVG must cover exactly this box, its origin being the EPS point `(llx, ury)` (as `eps2img`/`ai2svg` do). Empty when the file was not found (the report says so). |
+| viewbox | `llx lly urx ury`: the `%%BoundingBox` the layer was positioned with; the viewBox of the converted SVG must cover exactly this box, its origin being the EPS point `(llx, ury)` (as `eps2img`/`ai2svg` do). Empty when the file was not found (the report says so). Empty for `symbol`: a cell symbol is a `<symbol>` without viewBox in Illustrator coordinates (origin `(0,0)`, y down), as `ai2svg` writes it; the cell `<use>` is `translate(origin) scale(s)`. |
 
 ## The report
 
@@ -189,11 +260,23 @@ pointed to scratch directories.
 
 ## Tests
 
-`make test` builds qdpress and runs the Boost.Test unit tests in `test/`: JSON escaping and
+`make test` builds qdpress and runs the Boost.Test unit tests in `test/`: the printf to number
+format translation (with the printed values compared to qdpress's), the Mapping and colour
+ranges (every value 0.01 apart from -6 to 110 maps like `NFmiParamMapping::Map`), MultiMapping
+row parsing and `when` entries, the season variables (`DaliCellsTest`); JSON escaping and
 ISO-8859-1 to UTF-8 (`DaliJsonTest`), the page transform, the producer table with both path
 prefixes, the alias table and the keyword scanner (`DaliWriterTest`), the time format translator
 table, the format masks, the text baseline, PostScript text decoding, colours, the font table and
 that every handled keyword exists (`DaliTextTest`).
+
+## Golden check of tables
+
+`table_check.py prepare <product>.json <outdir>/mappings
+<customer dir>` writes the table layers of a converted product (with stub symbols, the rules
+files and settings for `$X` variables) into a bench customer directory;
+`table_check.py compare <qdpress EPS> <dali SVG>` compares every table text and symbol with what
+qdpress drew at the same page point (+-0.6 pt): texts (NUMBER, TEXT from data, StationName,
+time cells) by their anchor and string, symbols by their origin, name, rotation and scale.
 
 ## Golden check
 

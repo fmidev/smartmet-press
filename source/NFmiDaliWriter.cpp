@@ -821,6 +821,14 @@ Json::Value NFmiDaliWriter::MakeProduct() const
   }
   product["projection"] = projection;
 
+  if (!itsStyles.empty())
+  {
+    Json::Value styles(Json::objectValue);
+    for (const auto& style : itsStyles)
+      styles[style.first] = style.second;
+    product["defs"]["styles"] = styles;
+  }
+
   Json::Value layers(Json::arrayValue);
   for (const auto& block : itsBlocks)
   {
@@ -886,7 +894,7 @@ std::string NFmiDaliWriter::MakeReport() const
   out << "- Language: " << itsLanguage << "\n";
   out << "- Top level objects: " << objectBlocks << " (each a group `g` with its translate)\n";
   out << "- Converted layers: " << itsLayerCount
-      << " (texts, time texts and images; other contents are not converted yet)\n";
+      << " (texts, time texts, images and tables; maps and extremes are not converted yet)\n";
   out << "- Objects the parser did not create: " << unknownObjects << "\n";
   out << "- Unsupported keyword occurrences: " << unhandled
       << " (distinct: " << unhandledCounts.size() << ")\n";
@@ -1071,6 +1079,17 @@ void NFmiDaliWriter::Write(const std::string& theOutDir)
   for (const auto& line : itsAssets)
     assets += line + "\n";
   WriteWholeFile(base + ".assets.txt", assets);
+
+  // Shared MultiMapping rules files (the same contents from every product using them; written
+  // through a temporary file so that parallel conversions do not see partial files)
+  for (const auto& file : itsMappingFiles)
+  {
+    const std::string name = theOutDir + "/mappings/" + file.first + ".json";
+    std::filesystem::create_directories(std::filesystem::path(name).parent_path());
+    const std::string tmp = name + "." + itsProductName + ".tmp";
+    WriteWholeFile(tmp, DaliJson::ToString(file.second));
+    std::filesystem::rename(tmp, name);
+  }
 }
 
 // ======================================================================

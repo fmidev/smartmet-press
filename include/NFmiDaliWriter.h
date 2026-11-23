@@ -16,12 +16,15 @@
 
 #include <json/json.h>
 #include <cstddef>
+#include <deque>
 #include <map>
 #include <set>
 #include <string>
 #include <vector>
 
 class NFmiPressProduct;
+class NFmiPressParam;
+class NFmiParamRect;
 class NFmiPressScaling;
 class NFmiPressText;
 class NFmiPressImage;
@@ -29,6 +32,7 @@ class NFmiPsSymbol;
 class NFmiRectScale;
 class NFmiPoint;
 class NFmiMetTime;
+struct FmiGenericColor;
 
 // ----------------------------------------------------------------------
 /*!
@@ -222,6 +226,18 @@ class NFmiDaliWriter
   void Place(Block& theBlock) const;
   void ScanKeywords();
 
+  // A keyword range of a segment's sub object (NFmiDaliWriterObjects.cpp scan)
+  struct SubRange
+  {
+    std::size_t start = 0;
+    std::size_t end = 0;
+    std::string kind;    // text, timetext, fixedsymbol, nameday, stationtext, group, member
+    std::string member;  // the NFmiSymbolGroup enum of a group member (dNumber, ...)
+  };
+
+  // A converted cell of a table (NFmiDaliWriterTables.cpp)
+  struct TableCell;
+
   // Object conversion (NFmiDaliWriterObjects.cpp)
   void Convert(Block& theBlock);
   void ConvertSegment(Block& theBlock);
@@ -248,6 +264,41 @@ class NFmiDaliWriter
                  const NFmiPoint& thePlace);
   void AddBackground(Block& theBlock, const Group& theGroup, std::size_t theIndex);
   Json::Value FontAttributes(Block& theBlock, NFmiPressText* theText, double theSize) const;
+  Json::Value FontStyle(Block& theBlock,
+                        const std::string& thePostScriptFont,
+                        const FmiGenericColor& theColor,
+                        double theSize) const;
+
+  // Segment cells -> table layers (NFmiDaliWriterTables.cpp)
+  void ConvertTables(Block& theBlock,
+                     NFmiPressParam* theParam,
+                     const std::vector<SubRange>& theSubs);
+  bool MakeCell(Block& theBlock,
+                NFmiPressParam* theParam,
+                NFmiParamRect* theRect,
+                TableCell& theCell);
+  bool MakeNumberCell(Block& theBlock, NFmiParamRect* theRect, TableCell& theCell);
+  bool MakeLetterCell(Block& theBlock, NFmiParamRect* theRect, TableCell& theCell);
+  bool MakeSymbolCell(Block& theBlock, NFmiParamRect* theRect, TableCell& theCell);
+  bool MakeTimeCell(Block& theBlock, NFmiParamRect* theRect, TableCell& theCell);
+  void AddAggregate(Block& theBlock, NFmiParamRect* theRect, TableCell& theCell);
+  void AddColourClasses(NFmiParamRect* theRect, TableCell& theCell);
+  std::string CellClass(Block& theBlock,
+                        const std::string& thePostScriptFont,
+                        const FmiGenericColor& theColor,
+                        double theSize,
+                        int theAlignment,
+                        double theLetterSpacing = 0);
+  std::string ColourClass(const FmiGenericColor& theColor);
+  std::string SymbolName(const std::string& theSet, const std::string& theSymbol, bool& theFound);
+  Json::Value MultiSymbolRules(Block& theBlock,
+                               NFmiParamRect* theRect,
+                               const std::string& theSet,
+                               std::size_t theStart,
+                               std::size_t theEnd,
+                               TableCell& theCell);
+  const std::map<std::string, double>& Variables();
+  const std::set<std::string>* HandledSet(const std::set<std::string>& theNames);
   std::string EpsSymbol(const std::string& theFile, std::string& theKind) const;
   bool EpsBoundingBox(std::string& theFile, double theBox[4]) const;
   std::string BlockValue(const Block& theBlock,
@@ -284,6 +335,15 @@ class NFmiDaliWriter
   std::vector<std::string> itsDataDirs;
   std::string itsLanguage;
   std::vector<std::string> itsNotes;  // product level report notes
+
+  // Tables
+  std::map<std::string, Json::Value> itsStyles;        // CSS selector -> properties (defs.styles)
+  std::map<std::string, std::string> itsStyleNames;    // style key -> class name
+  std::map<std::string, std::string> itsColourNames;   // fill -> value class name
+  std::map<std::string, Json::Value> itsMappingFiles;  // table name -> rules file contents
+  std::deque<std::set<std::string>> itsHandledSets;    // owners of HandledRange::names
+  std::map<std::string, double> itsVariables;          // $# variables of season_status.txt
+  bool itsVariablesRead = false;
 };
 
 // ======================================================================

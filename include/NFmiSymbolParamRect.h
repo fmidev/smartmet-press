@@ -39,6 +39,8 @@ enum NFmiSymbolParamRectObjects
 //! Undocumented
 class NFmiSymbolParamRect : public NFmiParamRect
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiSymbolParamRect() override;
 

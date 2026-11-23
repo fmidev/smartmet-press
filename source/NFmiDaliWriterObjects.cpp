@@ -416,6 +416,14 @@ void NFmiDaliWriter::ConvertSegment(Block& theBlock)
     if (!subs.empty() && subs.back().end == 0)
       subs.back().end = offset;
   };
+  // All sub object ranges for the tables: station texts, the #Parameters group, its members
+  std::vector<SubRange> ranges;
+  auto closeRange = [&ranges](std::size_t offset, const std::string& theKind)
+  {
+    for (auto& r : ranges)
+      if (r.end == 0 && (theKind.empty() || r.kind == theKind))
+        r.end = offset;
+  };
   for (const auto& tok : itsTokens)
   {
     if (tok.offset < theBlock.start || tok.offset >= theBlock.end || tok.token.front() != '#')
@@ -428,6 +436,8 @@ void NFmiDaliWriter::ConvertSegment(Block& theBlock)
     if (DaliIsEndMarker(tok.token))
     {
       close(tok.offset);
+      closeRange(tok.offset, "");
+      inGroup = false;
       continue;
     }
     const auto* values = itsAliases.Find(tok.token);
@@ -443,14 +453,41 @@ void NFmiDaliWriter::ConvertSegment(Block& theBlock)
       return false;
     };
     if (inGroup && hasClass("NFmiSymbolGroup"))
+    {
+      closeRange(tok.offset, "member");
+      SubRange member;
+      member.kind = "member";
+      member.start = tok.offset;
+      // NFmiSymbolGroup::ConvertDefText: "#text" is a constant text before a #Letter
+      for (const auto& v : *values)
+        if (v.rfind("NFmiSymbolGroup::", 0) == 0 &&
+            (member.member.empty() || v == "NFmiSymbolGroup::dConstText"))
+          member.member = v.substr(17);
+      ranges.push_back(member);
       continue;
+    }
     if (!subs.empty() && subs.back().end == 0 && hasClass("NFmiPressText") &&
         !has("NFmiPressParam::dTextObject"))
       continue;  // #SubText, #SubTimeText, #SubComputerTime inside the text
     close(tok.offset);
+    closeRange(tok.offset, "");
     inGroup = has("NFmiPressParam::dSymbolGroup");
     if (inGroup)
+    {
+      SubRange group;
+      group.kind = "group";
+      group.start = tok.offset;
+      ranges.push_back(group);
       continue;
+    }
+    if (has("NFmiPressParam::dStationTextObject") || has("NFmiPressParam::dStationNumberObject"))
+    {
+      SubRange text;
+      text.kind = "stationtext";
+      text.start = tok.offset;
+      ranges.push_back(text);
+      continue;
+    }
     if (has("NFmiPressParam::dTextObject"))
       subs.push_back(Sub{tok.offset, 0, "text"});
     else if (has("NFmiPressParam::dTimeTextObject"))
@@ -461,6 +498,17 @@ void NFmiDaliWriter::ConvertSegment(Block& theBlock)
       subs.push_back(Sub{tok.offset, 0, "nameday"});
   }
   close(theBlock.end);
+  closeRange(theBlock.end, "");
+  for (const auto& sub : subs)
+  {
+    SubRange r;
+    r.kind = sub.kind;
+    r.start = sub.start;
+    r.end = sub.end;
+    ranges.push_back(r);
+  }
+
+  ConvertTables(theBlock, param, ranges);
 
   auto objects = ListItems(param->itsTimeDepObjects);
   if (objects.empty())
