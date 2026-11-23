@@ -16,11 +16,13 @@
 #include <boost/filesystem/operations.hpp>
 // system
 #include "NFmiCmykColorBag.h"
+#include "DaliConditions.h"
 #include "NFmiCopyFile.h"
 #include "NFmiDescription.h"
 #include <macgyver/StringConversion.h>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <exception>
 #include <filesystem>
@@ -1491,8 +1493,15 @@ bool NFmiPressProduct::ReadDescriptionFile(NFmiString inputFile)
 
   fDataRead = false;
 
+  // qdpress -J probe parse (both branches of every block): its messages are not reported
+  const bool probe = (itsDaliConditions != nullptr && !itsDaliConditions->HasFinal());
+  const std::size_t messages = errors.size();
+
   if (!ReadDescription(retString))
     return false;
+
+  if (probe)
+    errors.resize(messages);
 
   if (!FirstData())
     itsCurrentDataIter = nullptr;
@@ -2983,6 +2992,11 @@ void NFmiPressProduct::RecordBlockEvent()
 
 int NFmiPressProduct::ConvertDefText(NFmiString &object)
 {
+  // qdpress -J: the condition markers between the top level objects (DaliConditions.h)
+  if (itsDaliConditions != nullptr && object.GetLen() > 5 &&
+      std::strncmp(object.CharPtr(), "#Dali", 5) == 0)
+    return dComment;
+
   NFmiString lowChar = object;
   lowChar.LowerCase();
 

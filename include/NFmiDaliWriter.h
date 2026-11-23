@@ -12,6 +12,7 @@
 
 #pragma once
 
+#include "DaliConditions.h"
 #include "DaliText.h"
 
 #include <json/json.h>
@@ -202,6 +203,10 @@ class NFmiDaliWriter
     double y = 0;
     std::vector<std::string> notes;
     Json::Value layers{Json::arrayValue};  // the converted contents of the group
+    // #if blocks: the conditions of the open blocks (AND) and their directives
+    std::vector<DaliCondition> conditions;
+    std::vector<std::string> conditionSources;
+    bool localHour = false;  // #ifWinterTime Hour = 22 #else Hour = 21: 00 local time
   };
 
   // Keywords in [start, end) whose Class::dEnum values have one of the enum names are handled
@@ -223,6 +228,8 @@ class NFmiDaliWriter
   void ReadPreprocessed();
   void MakePage();
   void MakeBlocks();
+  void MakeConditions();
+  std::string ConditionsReport() const;
   void Place(Block& theBlock) const;
   void ScanKeywords();
 
@@ -335,7 +342,10 @@ class NFmiDaliWriter
   std::vector<std::string> itsDataDirs;
   std::string itsGridDataDir;  // the first gridded Data (the product producer)
   std::string itsLanguage;
-  std::vector<std::string> itsNotes;  // product level report notes
+  std::vector<std::string> itsNotes;          // product level report notes
+  std::vector<std::string> itsSettingsNotes;  // season_status.txt -> settings.json
+  std::size_t itsMarkerEvents = 0;            // condition markers seen by the parser
+  std::size_t itsMarkerTokens = 0;            // condition markers in the definition
 
   // Tables
   std::map<std::string, Json::Value> itsStyles;        // CSS selector -> properties (defs.styles)

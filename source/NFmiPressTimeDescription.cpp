@@ -11,6 +11,7 @@
 
 // press
 #include "NFmiPressTimeDescription.h"
+#include "DaliConditions.h"
 #include "NFmiPressTime.h"
 // newbase
 #include "NFmiFastQueryInfo.h"
@@ -138,6 +139,46 @@ bool NFmiPressTimeDescription::PreProcessConditionally(
     const string& theConditionalEndDirective,
     const string& theConditionalElseDirective)
 {
+  // qdpress -J: keep the blocks as markers (the directives with a Dali condition)
+  if (itsDaliConditions != nullptr)
+  {
+    DaliCondition condition;
+    std::string note;
+    const bool converted = DaliDirectiveCondition(theConditionalBeginDirective, condition, note);
+    if (!note.empty() && !converted)
+      itsDaliConditions->AddNote(note);
+    if (converted)
+    {
+      if (condition.weekdays.count() == 1 && !itsDaliConditions->WeekdaySwitch().empty() &&
+          theConditionalBeginDirective.rfind("#ifCondition", 0) != 0)
+        condition.sw = itsDaliConditions->WeekdaySwitch();  // #Weekday OnlyIn <season>
+      // comments and includes as usual, no conditional stripping
+      thePrepr.SetConditionalStripping(false, "", "", "", "");
+      thePrepr.SetReplaceMap(std::map<std::string, std::string>());
+      if (!thePrepr.Strip())
+      {
+        *itsLogFile << "*** ERROR: Preprocessing failed: " << theConditionalBeginDirective << endl;
+        string message = thePrepr.GetMessage();
+        if (!message.empty())
+          *itsLogFile << "*** " << message << endl;
+        return false;
+      }
+      std::string text = thePrepr.GetString();
+      itsDaliConditions->CountVariables(text, itsReplaceMap);
+      itsDaliConditions->Mark(text,
+                              condition,
+                              theConditionalBeginDirective,
+                              theConditionalNotBeginDirective,
+                              theConditionalEndDirective,
+                              theConditionalElseDirective,
+                              note);
+      thePrepr.SetString(text);
+      thePrepr.SetReplaceMap(itsReplaceMap);
+      thePrepr.ReplaceAll();
+      return true;
+    }
+  }
+
   bool res1 = false;
   bool res2 = false;
   bool res3 = false;
@@ -214,6 +255,34 @@ bool NFmiPressTimeDescription::PreProcessDefinition(const string& inFileName,
     if (itsLogFile)
       *itsLogFile << "*** ERROR: Cannot read " << inFileName << endl;
     return false;
+  }
+
+  if (itsDaliConditions != nullptr)
+  {
+    // qdpress -J: the final definition (the blocks made whole objects) is already known
+    if (itsDaliConditions->HasFinal())
+    {
+      ofstream file(outFileName.c_str());
+      if (!file)
+      {
+        *itsLogFile << "*** ERROR: Failed to save preprocessed file to '" << outFileName << "'"
+                    << std::endl;
+        return false;
+      }
+      file << itsDaliConditions->Final();
+      return true;
+    }
+    DaliRunValues values;
+    values.weekday = GetSeasonsStatus()->weekday;
+    values.day = GetSeasonsStatus()->day;
+    values.month = GetSeasonsStatus()->month;
+    values.hour = GetSeasonsStatus()->hour;
+    values.switches["snow_season"] = GetSeasonsStatus()->snow;
+    values.switches["winter_time"] = GetSeasonsStatus()->wintertime;
+    values.switches["summer"] = GetSeasonsStatus()->summer;
+    values.switches["pollen_season"] = GetSeasonsStatus()->pollen;
+    values.switches["pollen_or_snow_season"] = GetSeasonsStatus()->pollenOrSnow;
+    itsDaliConditions->SetRunValues(values);
   }
 
   if (!PreProcessConditionally(prePr, isUnix, "#ifUnix", "#ifNotUnix", "#unixEndif", "#unixElse"))
@@ -430,6 +499,17 @@ bool NFmiPressTimeDescription::PreProcessDefinition(const string& inFileName,
   // jokaisen viikonpäivän direktiivit tarkastetaan
   bool isTheDay = false;  //= true;
   bool weekdayActive = WeekdayDirectiveActive(prePr.GetString(), GetSeasonsStatus());
+  bool weekdayMarkers = (itsDaliConditions != nullptr);
+  if (weekdayMarkers)
+  {
+    std::string weekdaySwitch;
+    std::string note;
+    if (DaliWeekdayGuard(prePr.GetString(), weekdaySwitch, note) && weekdaySwitch.empty())
+      weekdayMarkers = false;  // no Dali form: resolved for the run day
+    if (!note.empty())
+      itsDaliConditions->AddNote(note);
+    itsDaliConditions->SetWeekdaySwitch(weekdaySwitch);
+  }
   for (int day = 1; day <= 7; day++)
   {
     isTheDay = tim.GetWeekday() == GetSeasonsStatus()->weekday;
@@ -438,6 +518,14 @@ bool NFmiPressTimeDescription::PreProcessDefinition(const string& inFileName,
     string ifNotDir = "#ifNot" + weekday;
     string elseDir = "#" + weekday + "Else";
     string endifDir = "#" + weekday + "Endif";
+    if (weekdayMarkers)
+    {
+      if (!PreProcessConditionally(
+              prePr, isTheDay && weekdayActive, ifDir, ifNotDir, endifDir, elseDir))
+        return false;
+      tim.ChangeByDays(1);
+      continue;
+    }
     res = prePr.SetConditionalStripping(
         isTheDay && weekdayActive, ifDir, ifNotDir, endifDir, elseDir);
     res2 = prePr.Strip();
@@ -454,6 +542,9 @@ bool NFmiPressTimeDescription::PreProcessDefinition(const string& inFileName,
   }
 
   string outString = prePr.GetString();
+  // qdpress -J: pair the markers into blocks; the probe parse reads them blanked
+  if (itsDaliConditions != nullptr)
+    outString = itsDaliConditions->Finish(outString);
   ofstream file(outFileName.c_str());
   if (!file)
   {

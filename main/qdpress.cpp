@@ -17,6 +17,7 @@
 #endif
 
 // press
+#include "DaliConditions.h"
 #include "NFmiDaliWriter.h"
 #include "NFmiPressErrors.h"
 #include "NFmiPressManager.h"
@@ -52,9 +53,42 @@ int convert(NFmiPressProduct& theProduct,
   const std::string definition = static_cast<std::string>(NFmiString(theDescriptionFile));
   std::string name = std::filesystem::path(definition).stem().string();
 
+  // The #if blocks become conditions: the probe parse reads the definition with both branches
+  // of every block to find the top level objects; the blocks are then made whole objects
+  // (DaliConditions.h) and the product parses the final definition.
+  DaliConditionMarker conditions;
   theProduct.RecordBlocks(true);
+  theProduct.SetDaliConditions(&conditions);
   try
   {
+    {
+      NFmiPressProduct probe;
+      probe.RecordBlocks(true);
+      probe.SetDaliConditions(&conditions);
+      if (!probe.ReadDescriptionFile(NFmiString(theDescriptionFile)))
+        throw runtime_error("Reading the definition failed" +
+                            (errors.empty() ? string() : ": " + errors.back()));
+      // the top level keywords of the probe (recorded right after the keyword)
+      const std::string& text = conditions.Marked();
+      std::vector<std::size_t> starts;
+      for (const auto& event : probe.GetBlockEvents())
+      {
+        if (event.offset < 0 || event.token.empty())
+          continue;
+        auto end = std::min(static_cast<std::size_t>(event.offset), text.size());
+        if (end >= event.token.size() &&
+            text.compare(end - event.token.size(), event.token.size(), event.token) == 0)
+          starts.push_back(end - event.token.size());
+        else
+        {
+          auto pos = text.rfind(event.token, end);
+          if (pos != std::string::npos)
+            starts.push_back(pos);
+        }
+      }
+      conditions.Hoist(starts);
+      probe.Close();
+    }
     if (!theProduct.ReadDescriptionFile(NFmiString(theDescriptionFile)))
       throw runtime_error("Reading the definition failed" +
                           (errors.empty() ? string() : ": " + errors.back()));

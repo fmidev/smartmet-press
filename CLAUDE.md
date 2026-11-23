@@ -69,7 +69,7 @@ Reference documentation is in `docs/Qdpress-Reference-Manual.md` and `docs/Synta
 
 ### Dali converter (`-J`)
 
-`qdpress -J <outdir>` converts a parsed product to a Dali press product instead of writing PostScript (`NFmiDaliWriter`, objects in `NFmiDaliWriterObjects.cpp`, segment tables in `NFmiDaliWriterTables.cpp`, helpers `DaliJson`, `DaliText`, `DaliTimeFormat`, `DaliCells`; friend of the parsed classes). Mapping tables are in `data/converter/`; see `docs/Converter.md`.
+`qdpress -J <outdir>` converts a parsed product to a Dali press product instead of writing PostScript (`NFmiDaliWriter`, objects in `NFmiDaliWriterObjects.cpp`, segment tables in `NFmiDaliWriterTables.cpp`, helpers `DaliJson`, `DaliText`, `DaliTimeFormat`, `DaliCells`; friend of the parsed classes). Mapping tables are in `data/converter/`; see `docs/Converter.md`. `#if` blocks become Dali conditions (`DaliConditions`): in `-J` mode `PreProcessDefinition` keeps the directives as markers, `main` parses the definition twice (a probe with the markers blanked to find the top level objects, then the final definition with attribute level blocks duplicated per branch), and `NFmiPressProduct::ConvertDefText` reads the markers between the objects.
 
 ### PostScript output
 

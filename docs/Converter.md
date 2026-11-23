@@ -14,7 +14,8 @@ runs only where the product's data directories exist. A missing or empty data di
 the conversion with `Cannot convert <pre> (the converter needs the product's querydata): Error:
 Directory <dir> is empty.` Other parser failures stop it with `Cannot convert <pre>: <reason>`.
 
-`-J` still runs the preprocessor and the parser like a normal run: it appends to the log
+`-J` still runs the preprocessor and the parser like a normal run (the parser twice, see
+Conditions): it appends to the log
 (`lehti.log` under `press::logpath`) and overwrites `<tmppath>/<product>/<product>.pss`. On a
 host with production runs, point `press::outpath`, `press::logpath`, `press::tmppath` and
 `press::symbolcachepath` of the `-c` configuration at scratch directories.
@@ -26,6 +27,7 @@ host with production runs, point `press::outpath`, `press::logpath`, `press::tmp
 | `<outdir>/<product>.json` | The Dali product (UTF-8, keys sorted, deterministic for the same definition, data and day). |
 | `<outdir>/<product>.report.md` | What was not converted, see below. |
 | `<outdir>/<product>.assets.txt` | Asset manifest (EPS images, symbols, text files) for the asset batch, see below. |
+| `<outdir>/settings.json` | The customer settings (switches and variables) from `season_status.txt`, see Conditions. It belongs to `dali/customers/press/press/settings.json`. |
 | `<outdir>/mappings/<table>.json` | Shared MultiMapping rules files of `multisymbol` cells (one per `.inc` and symbol set, the same contents from every product using them). They belong to `dali/customers/press/mappings/` of the customer. |
 
 `<product>` is the base name of the `.pre` file.
@@ -235,9 +237,93 @@ parser created.
 The last line of the report is a machine readable summary for the batch script:
 `<!-- dalipress-summary {...} -->`.
 
-Limitations of this version: the preprocessor still resolves `#if` blocks for the current day,
-season switches and weekday, so the output depends on the run day; directives become Dali
-conditions in a later task.
+The report also has a section "Conditions (#if blocks)": every block of the definition with its
+Dali condition and what was done with it, and notes (directives without a Dali form, the `$#`
+substitutions, the settings file).
+
+## Conditions (`#if` blocks)
+
+The output does not depend on the season or the run day: every conditional block of the
+definition becomes a Dali `condition` (WMS `docs/press-layers.md` 9.6) on the groups of the
+objects inside it (`source/DaliConditions.cpp`).
+
+| qdpress | Dali condition |
+|---|---|
+| `#ifSnowPeriod` | `{"switch": "snow_season"}` |
+| `#ifWinterTime` | `{"switch": "winter_time"}` (but see the hour idiom below) |
+| `#ifSummer` | `{"switch": "summer"}` |
+| `#ifPollenPeriod` | `{"switch": "pollen_season"}` |
+| `#ifPollenOrSnowPeriod` | `{"switch": "pollen_or_snow_season"}` (no OR in Dali; reported) |
+| `#ifConditionDateDDMM-DDMM` | `{"dates": ["DDMM-DDMM"]}` (inclusive, wraps the year as in qdpress) |
+| `#ifConditionHourN` | `{"min_run_hour": N}` |
+| `#ifConditionDayTuTh`, `#ifMonday` ... `#ifSunday` | `{"weekdays": [2, 4]}`, `{"weekdays": [1]}` ... (ISO) |
+| `#ifNot...`, the `...Else` branch | the negation (below) |
+| `#Weekday OnlyIn <season>` | the season switch is added to the weekday conditions; other forms are resolved for the run day |
+
+Other directives (`#ifUnix`, invalid ones) are resolved as qdpress does for the run day; the
+report says so.
+
+**Preprocessing.** With `-J`, `NFmiPressTimeDescription::PreProcessDefinition` does comments,
+includes, `$#` substitution and `#ifUnix` as usual, but rewrites the conditional directives of the
+same set qdpress processes (the season directives, the `#ifCondition...` directives declared in
+the main file, the weekday directives) into marker tokens instead of stripping a branch
+(`DaliConditionMarker::Mark`). Both branches of every block are therefore included. The markers
+are paired like the qdpress preprocessor pairs the directives (a begin with the first else or
+end of its kind, else ends without a begin are removed); a block crossing another block of a
+different kind is resolved for the run day. Empty blocks (the declarations of `#ifCondition...`
+directives used only in includes) are dropped. The idiom `#ifWinterTime Hour = 22 #else Hour =
+21 #endif` (00 local time) keeps the winter branch and marks the object: its table `times` use
+`localtime: "product"` with the hour two hours later (hour 0 of the next day), its segment time
+texts `hour_tz: "Europe/Helsinki"`.
+
+**Whole objects.** A block may contain attributes of an object (`Day = +4` of a segment,
+`File =` of a `#SubImage`, `Parameter` of a `#Number`). qdpress then parses the definition twice:
+a probe with the markers blanked to spaces (both branches inline) records where the top level
+keywords are; every block whose branches do not begin and end at top level objects is hoisted:
+the top level objects around it are duplicated once per branch (`#Segment A #if x B #endif C` →
+`#if x #Segment A B C #else #Segment A C #endif`), enclosing blocks first, never cutting another
+block. Copies whose conditions cannot hold together (`#ifSaturday` inside
+`#ifConditionDayMoWeFr`) are pruned. The final definition (the `.pss` the report refers to) has
+the markers only between top level objects; `NFmiPressProduct::ConvertDefText` reads them
+(objects end at them), and the writer gives each object the conjunction of its open blocks. The
+probe sees both branches inline, so an object keyword at the start of a branch may look nested
+in the previous branch's object; this only makes the duplicated region larger.
+
+**Conjunctions.** Weekday and date negations are written as complements (`not #ifMonday` →
+`weekdays [2..7]`, not `3103-2909` → `dates ["3009-3003"]`), weekdays and dates of nested blocks
+are intersected, run hours become `min_run_hour` (an upper limit `{"min_run_hour": N, "not":
+true}`). One Dali condition has one switch and one `not`: what does not fit is put on nested
+groups `<qid>_condition_<n>` inside the object's group.
+
+**Data declared inside a block.** A page level `Data` inside a block (the UV data of the UV
+season) makes qdpress draw nothing for the segments using that data when the block is not
+active; such a segment gets the block's condition. Other page level keywords inside blocks are
+reported (the parser applies every branch).
+
+**Settings.** Every conversion writes `<outdir>/settings.json` (the customer settings file,
+`dali/customers/press/press/settings.json`; each product has `press.settings:
+"press/settings.json"`) from `press::incpath/season_status.txt`: `Lumikausi`, `Talviaika`,
+`Kesä`, `Siitepölykausi` → switches `snow_season`, `winter_time`, `summer`, `pollen_season`
+(`ON` → `on`, `EI` → `off`, `OLETUS` → `default`) with qdpress's built-in periods as
+`default_dates` (snow 1510-0905, summer 3105-3008, pollen 3103-3008; `winter_time` uses the Dali
+built-in rule), `pollen_or_snow_season` from the two, and `Muuttuja $#X v` → `variables` `X`.
+qdpress's built-in snow period never holds (it compares dates of the same year); the settings use
+the documented period. Forced weekday, hour, day, month and `Ennakko` have no settings form:
+use the Dali request `time`, `runtime` and `dayshift`.
+
+**`$#` variables.** The preprocessor substitutes them (the report counts the substitutions);
+multisymbol cells whose rows match the include file keep them as `"$X"` settings variables.
+
+**Differences from qdpress.** qdpress evaluates weekday and date directives for the wall clock
+day (or the forced values of `season_status.txt`), not shifted by `Ennakko`/`-s`; Dali evaluates
+`weekdays` and `dates` for the product day, which includes `dayshift`.
+
+**Verification** (`conditions_check.py` of the converter tools): `evaluate` keeps
+the groups whose conditions hold for a day, run hour and switches; `compare` compares that with
+the product converted by a `-J` that still resolves the blocks (run at the same clock and with the
+same forced `season_status.txt`); `present` compares the groups of a rendered SVG
+(`qidattributes=1`) with the evaluated product; `stubs` adds the conditioned non-table groups to
+a bench product as small rectangles.
 
 ## Mapping tables
 
@@ -278,7 +364,9 @@ row parsing and `when` entries, the season variables, missing values through the
 ISO-8859-1 to UTF-8 (`DaliJsonTest`), the page transform, the producer table with both path
 prefixes, the alias table and the keyword scanner (`DaliWriterTest`), the time format translator
 table, the format masks, the text baseline, PostScript text decoding, colours, the font table and
-that every handled keyword exists (`DaliTextTest`).
+that every handled keyword exists (`DaliTextTest`); the directive to condition translation
+(dates, weekdays, run hours, switches, negations, conjunctions), the marker pairing, empty
+blocks, the winter hour idiom, hoisting and the settings file (`DaliConditionsTest`).
 
 ## Golden check of tables
 

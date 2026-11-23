@@ -1907,7 +1907,8 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
       Item item;
       item.step = s;
       NFmiMetTime t = s.time;
-      t.ChangeByHours(theRelHour);
+      // the winter time UTC hour of the #ifWinterTime Hour idiom as local time
+      t.ChangeByHours(theRelHour + (theBlock.localHour ? 2 : 0));
       DayAndHour(t, item.day, item.hour);
       items.push_back(item);
     }
@@ -2191,7 +2192,9 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
             hours.append(item.hour);
           times["hours"] = hours;
         }
-        times["localtime"] = (param.fStationsAreLocalTime ? "legacy" : "utc");
+        times["localtime"] = (param.fStationsAreLocalTime ? "legacy"
+                              : theBlock.localHour        ? "product"
+                                                          : "utc");
         table["times"] = times;
         Json::Value geometry(Json::objectValue);
         geometry["row_height"] = DaliJson::Round(locationsAreColumns ? stepSpacing : locSpacing, 4);

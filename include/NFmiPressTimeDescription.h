@@ -57,6 +57,8 @@ struct FmiLoopActivity
 };
 
 //! Undocumented
+class DaliConditionMarker;
+
 struct FmiPressSeasons
 {
   bool wintertime;
@@ -116,6 +118,9 @@ class NFmiPressTimeDescription : public NFmiPressDescription
   FmiPressSeasons* GetSeasonsStatus() const;
   int Weekday2Num(const NFmiString& theWeekday) const;
 
+  // qdpress -J: keep the conditional directives as markers (DaliConditions.h)
+  void SetDaliConditions(DaliConditionMarker* theMarker) { itsDaliConditions = theMarker; }
+
  protected:
   long JustifyByLeaps(long dayDiff);
   void SetPreReadingTimes();
@@ -145,6 +150,7 @@ class NFmiPressTimeDescription : public NFmiPressDescription
   bool fWriteAsUtc;
   FmiPressSeasons* itsSeasonsStatus;  // owner NFmiPressProduct
   std::map<std::string, std::string> itsReplaceMap;
+  DaliConditionMarker* itsDaliConditions = nullptr;  // qdpress -J marker mode, not owned
 
  private:
   void ReadTimeTableActive();

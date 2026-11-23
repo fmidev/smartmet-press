@@ -715,11 +715,12 @@ void NFmiDaliWriter::AddText(Block& theBlock,
         else
         {
           piece.kind = "valid";
-          DayAndHour(theStepTime != nullptr && theStepTime->time != nullptr
-                         ? *theStepTime->time
-                         : dataTime->itsFirstPlotTime,
-                     piece.day,
-                     piece.hour);
+          NFmiMetTime t =
+              (theStepTime != nullptr && theStepTime->time != nullptr ? *theStepTime->time
+                                                                      : dataTime->itsFirstPlotTime);
+          if (theBlock.localHour)
+            t.ChangeByHours(2);  // the winter time UTC hour of the idiom as local time
+          DayAndHour(t, piece.day, piece.hour);
         }
       }
       else if (auto* computerTime = dynamic_cast<NFmiPressComputerTimeText*>(text))
@@ -959,7 +960,7 @@ void NFmiDaliWriter::AddText(Block& theBlock,
       {
         layer["day"] = firstTime->day;
         layer["hour"] = firstTime->hour;
-        layer["hour_tz"] = "UTC";
+        layer["hour_tz"] = (theBlock.localHour ? "Europe/Helsinki" : "UTC");
       }
       if (firstTime->utc)
         layer["tz"] = "UTC";

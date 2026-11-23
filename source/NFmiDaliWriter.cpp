@@ -659,6 +659,128 @@ void NFmiDaliWriter::MakeBlocks()
       Place(block);
 }
 
+// The conditions of the top level objects from the markers of the #if blocks (the parser sees
+// them between the objects, DaliConditions.h)
+void NFmiDaliWriter::MakeConditions()
+{
+  const DaliConditionMarker* marker = itsProduct.itsDaliConditions;
+  for (const auto& tok : itsTokens)
+    if (DaliConditionMarker::IsMarker(tok.token))
+      ++itsMarkerTokens;
+  if (marker == nullptr)
+    return;
+  const auto& blocks = marker->Blocks();
+
+  std::vector<std::pair<int, bool>> open;  // block, in the else branch
+  bool localHour = false;
+  // page level Data declared inside blocks: directory -> conditions and their sources
+  std::map<std::string, std::pair<std::vector<DaliCondition>, std::vector<std::string>>>
+      conditionalData;
+  std::set<std::string> unconditionalData;
+  for (auto& block : itsBlocks)
+  {
+    char role = 0;
+    int id = -1;
+    if (block.kind.empty() && DaliConditionMarker::ParseMarker(block.keyword, role, id))
+    {
+      ++itsMarkerEvents;
+      if (role == 'n')
+        localHour = true;
+      else if (id < 0 || static_cast<std::size_t>(id) >= blocks.size())
+        itsNotes.push_back("Unknown condition marker " + block.keyword);
+      else if (role == 'i')
+        open.emplace_back(id, false);
+      else
+      {
+        auto it = std::find_if(open.rbegin(),
+                               open.rend(),
+                               [id](const std::pair<int, bool>& o) { return o.first == id; });
+        if (it == open.rend())
+          itsNotes.push_back("Condition marker " + block.keyword + " without its begin");
+        else if (role == 'e')
+          it->second = true;
+        else
+          open.erase(std::next(it).base());
+      }
+      continue;
+    }
+    if (block.kind.empty())
+    {
+      const auto& events = itsProduct.GetBlockEvents();
+      const bool data = (block.event < events.size() && events[block.event].keyword == dDataFile);
+      std::string dir;
+      if (data)
+      {
+        // Data = <dir>: the value after '='
+        const auto eq = itsText.find('=', block.start);
+        if (eq != std::string::npos && eq < block.end)
+        {
+          std::istringstream in(itsText.substr(eq + 1, block.end - eq - 1));
+          in >> dir;
+          dir = DaliJson::Latin1ToLower(dir);
+          while (dir.size() > 1 && dir.back() == '/')
+            dir.pop_back();
+        }
+      }
+      if (open.empty())
+      {
+        if (!dir.empty())
+          unconditionalData.insert(dir);
+        continue;
+      }
+      if (!dir.empty())
+      {
+        // A segment using data declared only inside a block draws nothing in qdpress when the
+        // block is not active: the segment gets the block's condition
+        auto& entry = conditionalData[dir];
+        for (const auto& o : open)
+        {
+          const auto& b = blocks[o.first];
+          entry.first.push_back(o.second ? b.condition.Not() : b.condition);
+          entry.second.push_back("Data " + DaliJson::Latin1ToUtf8(dir) + " declared under " +
+                                 DaliJson::Latin1ToUtf8(b.directive) +
+                                 (o.second ? " (else branch)" : ""));
+        }
+      }
+      else
+        itsNotes.push_back("The page level keyword `" + DaliJson::Latin1ToUtf8(block.keyword) +
+                           "` (line " + std::to_string(block.line) +
+                           ") is inside an #if block: the parser applies it for every branch "
+                           "(the last one wins)");
+      continue;
+    }
+    for (const auto& o : open)
+    {
+      const auto& b = blocks[o.first];
+      block.conditions.push_back(o.second ? b.condition.Not() : b.condition);
+      block.conditionSources.push_back(DaliJson::Latin1ToUtf8(b.directive) +
+                                       (o.second ? " (else branch)" : ""));
+    }
+    if (block.kind == "segment" && block.object != nullptr)
+    {
+      auto* param = static_cast<const NFmiPressParam*>(block.object);
+      std::string dir = DaliJson::Latin1ToLower(param->itsDataName.CharPtr());
+      while (dir.size() > 1 && dir.back() == '/')
+        dir.pop_back();
+      auto it = conditionalData.find(dir);
+      if (it != conditionalData.end() && unconditionalData.count(dir) == 0)
+      {
+        block.conditions.insert(
+            block.conditions.end(), it->second.first.begin(), it->second.first.end());
+        block.conditionSources.insert(
+            block.conditionSources.end(), it->second.second.begin(), it->second.second.end());
+      }
+    }
+    block.localHour = localHour;
+    localHour = false;
+  }
+  if (itsMarkerEvents != itsMarkerTokens)
+    itsNotes.push_back("Only " + std::to_string(itsMarkerEvents) + " of " +
+                       std::to_string(itsMarkerTokens) +
+                       " condition markers were seen between the top level objects: the "
+                       "conditions of some objects may be wrong");
+}
+
 // The group origin of a top level object in page coordinates
 void NFmiDaliWriter::Place(Block& theBlock) const
 {
@@ -739,6 +861,8 @@ void NFmiDaliWriter::ScanKeywords()
     finding.line = tok.line;
     finding.spelling = tok.token;
 
+    if (DaliConditionMarker::IsMarker(tok.token))
+      continue;  // condition markers of the converter (#if blocks)
     const auto* values = itsAliases.Find(tok.token);
     if (values == nullptr)
     {
@@ -807,6 +931,8 @@ Json::Value NFmiDaliWriter::MakeProduct() const
   press["tz"] = "Europe/Helsinki";
   press["decimal_separator"] = ",";
   press["zero_sign"] = true;
+  // the customer settings: switches and $ variables (settings.json from season_status.txt)
+  press["settings"] = "press/settings.json";
   if (itsPage.IsValid())
   {
     Json::Value page(Json::objectValue);
@@ -857,7 +983,27 @@ Json::Value NFmiDaliWriter::MakeProduct() const
     Json::Value attributes(Json::objectValue);
     attributes["transform"] = DaliJson::Translate(block.x, block.y);
     layer["attributes"] = attributes;
-    layer["layers"] = block.layers;
+    const auto conditions = DaliConditionJson(block.conditions);
+    if (conditions.empty())
+      layer["layers"] = block.layers;
+    else
+    {
+      // one Dali condition per group: further ones on nested groups
+      layer["condition"] = conditions.front();
+      Json::Value inner = block.layers;
+      for (std::size_t i = conditions.size() - 1; i > 0; i--)
+      {
+        Json::Value group(Json::objectValue);
+        group["layer_type"] = "tag";
+        group["tag"] = "g";
+        group["qid"] = block.qid + "_condition_" + std::to_string(i);
+        group["condition"] = conditions[i];
+        group["layers"] = inner;
+        inner = Json::Value(Json::arrayValue);
+        inner.append(group);
+      }
+      layer["layers"] = inner;
+    }
     layers.append(layer);
   }
 
@@ -868,6 +1014,48 @@ Json::Value NFmiDaliWriter::MakeProduct() const
   views.append(view);
   product["views"] = views;
   return product;
+}
+
+std::string NFmiDaliWriter::ConditionsReport() const
+{
+  std::ostringstream out;
+  out << "## Conditions (#if blocks)\n\n";
+  const DaliConditionMarker* marker = itsProduct.itsDaliConditions;
+  if (marker == nullptr || marker->Blocks().empty())
+  {
+    out << "None.\n\n";
+    for (const auto& note : marker != nullptr ? marker->Notes() : std::vector<std::string>())
+      out << "- " << note << "\n";
+    return out.str();
+  }
+  out << "Every block of the definition (in definition order). `condition`: its objects have the "
+         "condition; `hoisted`: an attribute level block, the enclosing objects were duplicated "
+         "once per branch; `empty`: a declaration without contents, dropped; `idiom`: the winter "
+         "time hour idiom, one object with a local hour; `pruned`: never holds inside its "
+         "enclosing blocks (e.g. #ifSaturday inside #ifConditionDayMoWeFr), dropped; "
+         "`resolved`: resolved as qdpress for the run day (see the notes). Copies: the "
+         "occurrences in the final definition.\n\n";
+  out << "| # | Directive | Condition | Else | Disposition | Copies |\n|---|---|---|---|---|---|\n";
+  Json::StreamWriterBuilder builder;
+  builder["indentation"] = "";
+  for (std::size_t i = 0; i < marker->Blocks().size(); i++)
+  {
+    const auto& b = marker->Blocks()[i];
+    out << "| " << i << " | `" << Cell(b.directive) << "` | `"
+        << Json::writeString(builder, DaliConditionToJson(b.condition)) << "` | "
+        << (b.hasElse ? "yes" : "no") << " | " << b.disposition << " | " << b.copies << " |\n";
+  }
+  out << "\n";
+  for (const auto& note : marker->Notes())
+    out << "- " << note << "\n";
+  for (const auto& v : marker->VariableUses())
+    out << "- `" << Cell(v.first) << "` substituted " << v.second
+        << " time(s) by the value of season_status.txt; multisymbol cells whose rows match the "
+           "include file keep it as a settings variable (see their notes)\n";
+  for (const auto& note : itsSettingsNotes)
+    out << "- settings.json: " << note << "\n";
+  out << "\n";
+  return out.str();
 }
 
 std::string NFmiDaliWriter::MakeReport() const
@@ -959,6 +1147,24 @@ std::string NFmiDaliWriter::MakeReport() const
       continue;
     out << "### " << block.qid << ": `" << Cell(block.keyword) << "`, lines " << block.line << "-"
         << block.lastLine << ", " << DaliJson::Translate(block.x, block.y) << "\n\n";
+    if (!block.conditions.empty())
+    {
+      std::string sources;
+      for (const auto& src : block.conditionSources)
+        sources += (sources.empty() ? "" : ", ") + std::string("`") + src + "`";
+      std::string json;
+      for (const auto& c : DaliConditionJson(block.conditions))
+      {
+        Json::StreamWriterBuilder builder;
+        builder["indentation"] = "";
+        json +=
+            (json.empty() ? "" : " AND ") + std::string("`") + Json::writeString(builder, c) + "`";
+      }
+      out << "- Condition: " << json << " (from " << sources << ")\n";
+    }
+    if (block.localHour)
+      out << "- `#ifWinterTime Hour = 22 #else Hour = 21`: 00 local time, converted as a local "
+             "hour\n";
     for (const auto& note : block.notes)
       out << "- " << note << "\n";
     if (!block.extras.empty())
@@ -1020,6 +1226,8 @@ std::string NFmiDaliWriter::MakeReport() const
     out << "\n";
   }
 
+  out << ConditionsReport();
+
   // Overall
   out << "## Unsupported keywords in this product\n\n";
   if (unhandledCounts.empty())
@@ -1080,12 +1288,30 @@ void NFmiDaliWriter::Write(const std::string& theOutDir)
   itsProduct.Scale();
   MakePage();
   MakeBlocks();
+  MakeConditions();
   for (auto& block : itsBlocks)
     if (!block.kind.empty())
       Convert(block);
   ScanKeywords();
 
   std::filesystem::create_directories(theOutDir);
+
+  // The customer settings (written by every conversion, the same for all products)
+  {
+    const std::string inc = NFmiSettings::Optional<std::string>("press::incpath", "");
+    std::ifstream in(inc + "/season_status.txt", std::ios::in | std::ios::binary);
+    std::stringstream buffer;
+    if (in)
+      buffer << in.rdbuf();
+    else
+      itsSettingsNotes.push_back("no season_status.txt in " + DaliJson::Latin1ToUtf8(inc));
+    const Json::Value settings = DaliSettings(buffer.str(), itsSettingsNotes);
+    const std::string name = theOutDir + "/settings.json";
+    const std::string tmp = name + "." + itsProductName + ".tmp";
+    WriteWholeFile(tmp, DaliJson::ToString(settings));
+    std::filesystem::rename(tmp, name);
+  }
+
   const std::string base = theOutDir + "/" + itsProductName;
   WriteWholeFile(base + ".json", DaliJson::ToString(MakeProduct()));
   WriteWholeFile(base + ".report.md", MakeReport());
