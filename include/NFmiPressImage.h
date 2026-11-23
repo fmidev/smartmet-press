@@ -47,6 +47,8 @@ enum NFmiPressImageObjects
 //! Undocumented
 class NFmiPressImage : public NFmiPressScaling
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiPressImage() override;
   NFmiPressImage();

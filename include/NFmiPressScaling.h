@@ -52,6 +52,8 @@ enum NFmiPressScalingObjects
 //! Undocumented
 class NFmiPressScaling : public NFmiPressTimeDescription, public NFmiPsWriting
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiPressScaling() override;
   NFmiPressScaling();

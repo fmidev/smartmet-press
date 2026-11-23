@@ -23,6 +23,8 @@
 //! Undocumented
 class NFmiPressComputerTimeText : public NFmiPressTimeText
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiPressComputerTimeText() override;
   NFmiPressComputerTimeText();

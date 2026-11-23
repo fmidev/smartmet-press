@@ -43,10 +43,11 @@
 #include "NFmiFileString.h"
 #include "NFmiVoidPtrList.h"
 // system
-#include <memory>
 #include <locale>
 #include <map>
+#include <memory>
 #include <queue>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -125,6 +126,8 @@ struct FmiSubstituteMappingValue
 //! Undocumented
 class NFmiPressProduct : public NFmiPressTimeDescription
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiPressProduct() override;
   NFmiPressProduct();
@@ -178,6 +181,22 @@ class NFmiPressProduct : public NFmiPressTimeDescription
   bool AddSubstituteMappingValue(float theOldValue, float theNewValue);
   NFmiString CutOffString(const NFmiString& theString, int toMaxChars) const;
 
+  // Converter (qdpress -J) support: positions of the top level keywords in the preprocessed
+  // definition, recorded while parsing. Recording is off unless enabled, and it does not change
+  // the parsing.
+  struct BlockEvent
+  {
+    int keyword = 0;          // the top level ConvertDefText value
+    std::string token;        // the keyword as written
+    long long offset = -1;    // stream position right after the keyword (-1 = end of file)
+    std::size_t objects = 0;  // sizes of itsObjects, itsParams and itsSameSymbols at that time
+    std::size_t params = 0;
+    std::size_t sameSymbols = 0;
+  };
+  void RecordBlocks(bool theFlag) { fRecordBlocks = theFlag; }
+  const std::vector<BlockEvent>& GetBlockEvents() const { return itsBlockEvents; }
+  const std::string& GetPreprocessedFileName() const { return itsPreprocessedFileName; }
+
  protected:
   void StepMap();
   void Scale();
@@ -189,6 +208,7 @@ class NFmiPressProduct : public NFmiPressTimeDescription
   bool WriteScalingObjects(bool doPreSegments, FmiPressOutputMode theOutput);
   bool WriteSameSymbols(bool doPreSegments, FmiPressOutputMode theOutput);
   bool WriteMetaInit();
+  void RecordBlockEvent();
 
  public:
   NFmiLocationFinder* itsNameToLonLat;
@@ -258,6 +278,9 @@ class NFmiPressProduct : public NFmiPressTimeDescription
   bool fSupplementMode;
   FmiElementStatus itsLastElementStatus{};
   NFmiValueCorrection* itsTempCorrection;
+  bool fRecordBlocks = false;
+  std::vector<BlockEvent> itsBlockEvents;
+  std::string itsPreprocessedFileName;
 };  // class NFmiPressProduct
 
 // ----------------------------------------------------------------------

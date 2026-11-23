@@ -34,6 +34,8 @@ class NFmiPressParam;
 //! Undocumented
 class NFmiPressStationText : public NFmiPressText, public NFmiPressDataObject
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiPressStationText() override;
   NFmiPressStationText();

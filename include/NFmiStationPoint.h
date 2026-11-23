@@ -49,6 +49,8 @@ enum NFmiStationPointObjects
 //! Undocumented
 class NFmiStationPoint : public NFmiStation, public NFmiDescription
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiStationPoint() override;
   NFmiStationPoint();

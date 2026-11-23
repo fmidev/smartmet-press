@@ -22,6 +22,8 @@
 //! Undocumented
 class NFmiPressGivenTimeText : public NFmiPressTimeText
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiPressGivenTimeText() override;
   NFmiPressGivenTimeText();

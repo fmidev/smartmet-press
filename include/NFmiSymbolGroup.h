@@ -33,6 +33,8 @@ class NFmiPsSymbol;
 //! Undocumented
 class NFmiSymbolGroup : public NFmiSize, public NFmiPressTimeDescription
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiSymbolGroup() override;
   NFmiSymbolGroup();

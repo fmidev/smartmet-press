@@ -31,6 +31,8 @@ enum NFmiPressNameDayObjects
 //! Undocumented
 class NFmiPressNameDay : public NFmiPressText
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiPressNameDay() override;
   NFmiPressNameDay();

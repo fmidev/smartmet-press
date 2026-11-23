@@ -1,0 +1,19 @@
+{
+  "comment": "qdpress -J: querydata directory -> Dali producer. Keys are relative to one of the prefixes, lower case, without a trailing slash. Unmapped directories become 'unmapped:<dir>' and a report entry.",
+  "prefixes": [
+    "/smartmet/data/",
+    "/data/copy/smartmet/data/"
+  ],
+  "producers": {
+    "pal/skandinavia/pinta/querydata": "pal_skandinavia",
+    "pal/skandinavia/pinta_xh/querydata": "pal_skandinavia_xh",
+    "fmi_forecast/scandinavia/surfacehourly/querydata": "fmi_surfacehourly",
+    "press/pointforecast/querydata": "press_pointforecast",
+    "press/suomi_obs": "press_suomi_obs",
+    "havy/suomi/daily06/querydata": "havy_suomi_daily06",
+    "press/extremevalues/maximumtemperature": "press_extremevalues_max",
+    "press/extremevalues/minimumtemperature": "press_extremevalues_min",
+    "climate/suomi/point_1991-2020/querydata": "climate_suomi_point",
+    "ecmwf/eurooppa/uv/querydata": "ecmwf_eurooppa_uv"
+  }
+}

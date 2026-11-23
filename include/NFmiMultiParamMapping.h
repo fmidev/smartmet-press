@@ -42,6 +42,8 @@ struct FmiMultiMapping
 //! Undocumented
 class NFmiMultiParamMapping : public NFmiSize
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiMultiParamMapping() override;
 

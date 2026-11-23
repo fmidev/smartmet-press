@@ -123,6 +123,8 @@ enum FmiPressValueOption
 //! Undocumented
 class NFmiParamRect : public NFmiRect, public NFmiPressTimeDescription
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiParamRect() override;
 

@@ -21,8 +21,10 @@ BuildRequires: gcc-c++
 BuildRequires: make
 BuildRequires: smartmet-library-newbase-devel >= 26.12.3-4
 BuildRequires: %{smartmet_boost}-devel
+BuildRequires: jsoncpp-devel
 Requires: smartmet-library-newbase >= 26.12.3-4
 Requires: %{smartmet_boost}-iostreams
+Requires: jsoncpp
 Requires: %{smartmet_boost}-filesystem
 Requires: %{smartmet_boost}-system
 Provides: qdpress
@@ -48,6 +50,8 @@ rm -rf $RPM_BUILD_ROOT
 %defattr(0775,root,root,-)
 %{_bindir}/qdpress
 %{_mandir}/man1/qdpress.1.gz
+%defattr(0664,root,root,0775)
+%{_datadir}/smartmet/press/converter/*.json
 
 %changelog
 * Thu Dec 3 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.3-3.fmi

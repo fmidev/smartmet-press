@@ -16,7 +16,7 @@ make rpm            # Build RPM package (clean + build)
 make install        # Install qdpress to $(bindir)
 ```
 
-There is no test suite — the `test/` directory does not exist. Testing is done manually by running `qdpress` against `.pre` definition files.
+`make test` runs the Boost.Test unit tests in `test/` (the `-J` converter only). The PostScript output is tested manually by running `qdpress` against `.pre` definition files.
 
 ## Dependencies
 
@@ -66,6 +66,10 @@ NFmiDescription              — base: definition file parser (reads tokens, num
 - Supports conditional blocks (`#ifWinterTime`, `#ifConditionDate`, `#ifConditionDay`), variables (`$#name`), and `#Include`
 
 Reference documentation is in `docs/Qdpress-Reference-Manual.md` and `docs/Syntax-for-qdpress-definition.md`.
+
+### Dali converter (`-J`)
+
+`qdpress -J <outdir>` converts a parsed product to a Dali press product instead of writing PostScript (`NFmiDaliWriter`, `DaliJson`; friend of the parsed classes). Mapping tables are in `data/converter/`; see `docs/Converter.md`.
 
 ### PostScript output
 

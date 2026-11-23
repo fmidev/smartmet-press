@@ -31,6 +31,8 @@ enum NFmiTimeTextObjects
 //! Undocumented
 class NFmiPressTimeText : public NFmiPressText
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiPressTimeText() override;
   NFmiPressTimeText();

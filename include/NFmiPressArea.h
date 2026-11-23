@@ -43,6 +43,8 @@ enum NFmiAreaObjects
 //! Undocumented
 class NFmiPressArea : public NFmiPressDescription
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiPressArea() override;
   NFmiPressArea();

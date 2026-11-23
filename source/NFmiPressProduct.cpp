@@ -1486,6 +1486,7 @@ bool NFmiPressProduct::ReadDescriptionFile(NFmiString inputFile)
 
   delete itsDescriptionFile;
 
+  itsPreprocessedFileName = static_cast<string>(tempInput);
   itsDescriptionFile = new ifstream(tempInput, ios::in);
 
   fDataRead = false;
@@ -2000,6 +2001,8 @@ bool NFmiPressProduct::ReadDescription(NFmiString &retString)
 
     if (itsIntObject != dEndComment && itsCommentLevel)
       itsIntObject = dComment;
+    if (fRecordBlocks)
+      RecordBlockEvent();
     switch (itsIntObject)
     {
       case dOther:  // ylim‰‰r‰ist‰ roinaa, END lopettaa
@@ -2917,6 +2920,9 @@ bool NFmiPressProduct::ReadDescription(NFmiString &retString)
     }
   }  // while
 
+  if (fRecordBlocks)
+    RecordBlockEvent();  // the end marker (or end of file)
+
   if (itsLogFile)
   {
     *itsLogFile << "Confirming reaching End-of-Product (should be #END): "
@@ -2943,6 +2949,27 @@ bool NFmiPressProduct::ReadDescription(NFmiString &retString)
 #endif
 
   return true;
+}
+
+// ----------------------------------------------------------------------
+/*!
+ * Record the current top level keyword and its position in the preprocessed
+ * definition for the converter (qdpress -J). Only reads the stream position.
+ */
+// ----------------------------------------------------------------------
+
+void NFmiPressProduct::RecordBlockEvent()
+{
+  BlockEvent event;
+  event.keyword = itsIntObject;
+  event.token = itsString.CharPtr();
+  event.offset = -1;
+  if (itsDescriptionFile && itsDescriptionFile->good())
+    event.offset = static_cast<long long>(itsDescriptionFile->tellg());
+  event.objects = static_cast<std::size_t>(itsObjects.NumberOfItems());
+  event.params = static_cast<std::size_t>(itsParams.NumberOfItems());
+  event.sameSymbols = static_cast<std::size_t>(itsSameSymbols.NumberOfItems());
+  itsBlockEvents.push_back(event);
 }
 
 // ----------------------------------------------------------------------

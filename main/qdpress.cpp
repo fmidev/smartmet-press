@@ -17,6 +17,7 @@
 #endif
 
 // press
+#include "NFmiDaliWriter.h"
 #include "NFmiPressErrors.h"
 #include "NFmiPressManager.h"
 // newbase
@@ -28,6 +29,7 @@
 #include <boost/algorithm/string/join.hpp>
 
 #include <cstdlib>
+#include <filesystem>
 #include <list>
 #include <stdexcept>
 #include <string>
@@ -42,6 +44,35 @@ list<string> errors;
 
 namespace
 {
+// qdpress -J: parse the definition and write the Dali product instead of PostScript
+int convert(NFmiPressProduct& theProduct,
+            const NFmiFileString& theDescriptionFile,
+            const std::string& theOutDir)
+{
+  const std::string definition = static_cast<std::string>(NFmiString(theDescriptionFile));
+  std::string name = std::filesystem::path(definition).stem().string();
+
+  theProduct.RecordBlocks(true);
+  try
+  {
+    if (!theProduct.ReadDescriptionFile(NFmiString(theDescriptionFile)))
+      throw runtime_error("Reading the definition failed" +
+                          (errors.empty() ? string() : ": " + errors.back()));
+  }
+  catch (const exception& e)
+  {
+    // The parser reads all querydata: a missing data directory stops the conversion
+    throw runtime_error("Cannot convert " + definition + " (the converter needs the product's " +
+                        "querydata): " + e.what());
+  }
+
+  NFmiDaliWriter writer(theProduct, name, definition, NFmiDaliWriter::DefaultDataDir());
+  writer.Write(theOutDir);
+  theProduct.Close();
+  cout << "Converted " << definition << " to " << theOutDir << "/" << name << ".json" << endl;
+  return EXIT_SUCCESS;
+}
+
 void usage()
 {
   cout << "Usage: qdpress [options] prefile" << endl
@@ -57,6 +88,7 @@ void usage()
        << "  -l logdir\t(default from press::logpath)" << endl
        << "  -L logfile" << endl
        << "  -s dayshift" << endl
+       << "  -J outdir\tconvert to a Dali product instead of writing PostScript" << endl
 #else
        << "  -h pressdir\t(default from press::path)" << endl
        << "  -o outdir\t(default from press::outpath)" << endl
@@ -68,7 +100,7 @@ void usage()
 int domain(int argc, const char** argv)
 {
 #ifdef UNIX
-  NFmiCmdLine cmdLine(argc, argv, "nc!p!h!o!l!L!s!");
+  NFmiCmdLine cmdLine(argc, argv, "nc!p!h!o!l!L!s!J!");
 #else
   NFmiCmdLine cmdLine(argc, argv, "h!o!l!");
 #endif
@@ -180,6 +212,12 @@ int domain(int argc, const char** argv)
       descriptionFile.Extension() == dataExt[2] || descriptionFile.Extension() == dataExt[3])
   {
     NFmiPressProduct pressProduct;
+
+#ifdef UNIX
+    if (cmdLine.isOption('J'))
+      return convert(pressProduct, descriptionFile, cmdLine.OptionValue('J'));
+#endif
+
     if (pressProduct.ReadDescriptionFile(NFmiString(descriptionFile)))
     {
       NFmiPressManager manager;

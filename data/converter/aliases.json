@@ -1,0 +1,2320 @@
+{
+ "aliases": {
+  "#": [
+   "NFmiDescription::dEnd",
+   "NFmiPressDescription::dEnd"
+  ],
+  "#aika": [
+   "NFmiPressParam::dTimeTextObject",
+   "NFmiPressProduct::dTimeTextObject",
+   "NFmiSymbolGroup::dTime"
+  ],
+  "#aikateksti": [
+   "NFmiPressParam::dTimeTextObject",
+   "NFmiPressProduct::dTimeTextObject",
+   "NFmiSymbolGroup::dTime"
+  ],
+  "#analysistime": [
+   "NFmiPressProduct::dOrigTimeObject"
+  ],
+  "#analyysiaika": [
+   "NFmiPressProduct::dOrigTimeObject"
+  ],
+  "#asemanimi": [
+   "NFmiPressParam::dStationTextObject"
+  ],
+  "#asemannimi": [
+   "NFmiPressParam::dStationTextObject"
+  ],
+  "#asemannumero": [
+   "NFmiPressParam::dStationNumberObject"
+  ],
+  "#aurinko": [
+   "NFmiSymbolGroup::dSunTime"
+  ],
+  "#aurinkoaika": [
+   "NFmiSymbolGroup::dSunTime"
+  ],
+  "#columntext": [
+   "NFmiPressProduct::dColumnTextObject"
+  ],
+  "#computertime": [
+   "NFmiPressProduct::dComputerTimeTextObject"
+  ],
+  "#constantsymbol": [
+   "NFmiPressSameSymbols::dPlaceSymbol",
+   "NFmiSymbolGroup::dConstSymbol"
+  ],
+  "#constanttext": [
+   "NFmiSymbolGroup::dConstText"
+  ],
+  "#constimage": [
+   "NFmiPressProduct::dImageObject"
+  ],
+  "#constplaces": [
+   "NFmiPressProduct::dSymbolPlaces"
+  ],
+  "#dataalkiot": [
+   "NFmiPressParam::dSymbolGroup"
+  ],
+  "#daychangetext": [
+   "NFmiPressParam::dDayChangeText"
+  ],
+  "#extremeplace": [
+   "NFmiSymbolGroup::dExtremePlace"
+  ],
+  "#extremetime": [
+   "NFmiSymbolGroup::dExtremeTime"
+  ],
+  "#fixedsymbol": [
+   "NFmiPressParam::dImageObject",
+   "NFmiPressProduct::dImageObject",
+   "NFmiPressSameSymbols::dPlaceSymbol",
+   "NFmiSymbolGroup::dConstSymbol"
+  ],
+  "#fixedsymbollocations": [
+   "NFmiPressProduct::dSymbolPlaces"
+  ],
+  "#jatkoaikateksti": [
+   "NFmiPressText::dSubTimeTextObject"
+  ],
+  "#jatkokoneenaika": [
+   "NFmiPressText::dSubComputerTimeTextObject"
+  ],
+  "#jatkovakioteksti": [
+   "NFmiPressText::dSubTextObject"
+  ],
+  "#kartta": [
+   "NFmiPressParam::dSegmentMapArea",
+   "NFmiPressProduct::dMapArea"
+  ],
+  "#kiinteäsymboli": [
+   "NFmiSymbolGroup::dConstSymbol"
+  ],
+  "#kirjain": [
+   "NFmiSymbolGroup::dLetter"
+  ],
+  "#koneenaika": [
+   "NFmiPressProduct::dComputerTimeTextObject"
+  ],
+  "#korvaus": [
+   "NFmiSymbolGroup::dSubstitute"
+  ],
+  "#kuva": [
+   "NFmiPressParam::dImageObject",
+   "NFmiPressSameSymbols::dPlaceSymbol",
+   "NFmiSymbolGroup::dSymbol"
+  ],
+  "#kääntyväkuva": [
+   "NFmiSymbolGroup::dRotating"
+  ],
+  "#kääntyväsymboli": [
+   "NFmiSymbolGroup::dRotating"
+  ],
+  "#letter": [
+   "NFmiSymbolGroup::dLetter"
+  ],
+  "#map": [
+   "NFmiPressParam::dSegmentMapArea",
+   "NFmiPressProduct::dMapArea"
+  ],
+  "#nameday": [
+   "NFmiPressParam::dSegmentNameDay",
+   "NFmiPressProduct::dNameDay"
+  ],
+  "#nimipäivä": [
+   "NFmiPressParam::dSegmentNameDay",
+   "NFmiPressProduct::dNameDay"
+  ],
+  "#number": [
+   "NFmiSymbolGroup::dNumber"
+  ],
+  "#numero": [
+   "NFmiSymbolGroup::dNumber"
+  ],
+  "#osakuva": [
+   "NFmiPressProduct::dSubImage"
+  ],
+  "#osakuvia": [
+   "NFmiPressProduct::dSubImage"
+  ],
+  "#palstateksti": [
+   "NFmiPressProduct::dColumnTextObject"
+  ],
+  "#parameters": [
+   "NFmiPressParam::dSymbolGroup"
+  ],
+  "#parametriasemat": [
+   "NFmiPressProduct::dPressParam"
+  ],
+  "#parametrit": [
+   "NFmiPressParam::dSymbolGroup"
+  ],
+  "#params": [
+   "NFmiPressParam::dSymbolGroup"
+  ],
+  "#pressparam": [
+   "NFmiPressProduct::dPressParam"
+  ],
+  "#päivänvaihtoteksti": [
+   "NFmiPressParam::dDayChangeText"
+  ],
+  "#rotating": [
+   "NFmiSymbolGroup::dRotating"
+  ],
+  "#rotatingsymbol": [
+   "NFmiSymbolGroup::dRotating"
+  ],
+  "#scaledsymbol": [
+   "NFmiSymbolGroup::dScaling"
+  ],
+  "#segment": [
+   "NFmiPressProduct::dPressParam"
+  ],
+  "#segmentti": [
+   "NFmiPressProduct::dPressParam"
+  ],
+  "#skaalautuvasymboli": [
+   "NFmiSymbolGroup::dScaling"
+  ],
+  "#stationname": [
+   "NFmiPressParam::dStationTextObject"
+  ],
+  "#stationnumber": [
+   "NFmiPressParam::dStationNumberObject"
+  ],
+  "#subcomputertime": [
+   "NFmiPressText::dSubComputerTimeTextObject"
+  ],
+  "#subconsttext": [
+   "NFmiPressText::dSubTextObject"
+  ],
+  "#subimage": [
+   "NFmiPressProduct::dSubImage"
+  ],
+  "#subimages": [
+   "NFmiPressProduct::dSubImage"
+  ],
+  "#substitute": [
+   "NFmiSymbolGroup::dSubstitute"
+  ],
+  "#subtext": [
+   "NFmiPressText::dSubTextObject"
+  ],
+  "#subtimetext": [
+   "NFmiPressText::dSubTimeTextObject"
+  ],
+  "#suntime": [
+   "NFmiSymbolGroup::dSunTime"
+  ],
+  "#symbol": [
+   "NFmiSymbolGroup::dSymbol"
+  ],
+  "#symbolgroup": [
+   "NFmiPressParam::dSymbolGroup"
+  ],
+  "#symboli": [
+   "NFmiSymbolGroup::dSymbol"
+  ],
+  "#symboliryhmä": [
+   "NFmiPressParam::dSymbolGroup"
+  ],
+  "#tekoaika": [
+   "NFmiPressProduct::dComputerTimeTextObject"
+  ],
+  "#teksti": [
+   "NFmiPressParam::dTextObject",
+   "NFmiPressProduct::dTextObject",
+   "NFmiSymbolGroup::dLetter"
+  ],
+  "#text": [
+   "NFmiPressParam::dTextObject",
+   "NFmiPressProduct::dTextObject",
+   "NFmiSymbolGroup::dConstText",
+   "NFmiSymbolGroup::dLetter"
+  ],
+  "#time": [
+   "NFmiPressParam::dTimeTextObject",
+   "NFmiPressProduct::dTimeTextObject",
+   "NFmiSymbolGroup::dTime"
+  ],
+  "#timetext": [
+   "NFmiPressParam::dTimeTextObject",
+   "NFmiPressProduct::dTimeTextObject",
+   "NFmiSymbolGroup::dTime"
+  ],
+  "#tuulennopeus": [
+   "NFmiSymbolGroup::dWindSpeed"
+  ],
+  "#tuulensuunta": [
+   "NFmiSymbolGroup::dWindDirection"
+  ],
+  "#vakiokuva": [
+   "NFmiPressParam::dImageObject",
+   "NFmiSymbolGroup::dConstSymbol"
+  ],
+  "#vakiopaikat": [
+   "NFmiPressProduct::dSymbolPlaces"
+  ],
+  "#vakiosymboli": [
+   "NFmiPressParam::dImageObject",
+   "NFmiPressProduct::dImageObject",
+   "NFmiPressSameSymbols::dPlaceSymbol",
+   "NFmiSymbolGroup::dConstSymbol"
+  ],
+  "#vakiosymbolipaikat": [
+   "NFmiPressProduct::dSymbolPlaces"
+  ],
+  "#vakioteksti": [
+   "NFmiPressParam::dTextObject",
+   "NFmiPressProduct::dTextObject",
+   "NFmiSymbolGroup::dConstText"
+  ],
+  "#viikonpäivä": [
+   "NFmiPressProduct::dWeekdayDir"
+  ],
+  "#weekday": [
+   "NFmiPressProduct::dWeekdayDir"
+  ],
+  "#winddirection": [
+   "NFmiSymbolGroup::dWindDirection"
+  ],
+  "#windspeed": [
+   "NFmiSymbolGroup::dWindSpeed"
+  ],
+  "#ääriarvoaika": [
+   "NFmiSymbolGroup::dExtremeTime"
+  ],
+  "#ääriarvopaikka": [
+   "NFmiSymbolGroup::dExtremePlace"
+  ],
+  "*/": [
+   "NFmiDescription::dComment",
+   "NFmiDescription::dEndComment"
+  ],
+  "//": [
+   "NFmiDescription::dComment"
+  ],
+  "acceptanceinterval": [
+   "NFmiParamRect::dAcceptanceInterval"
+  ],
+  "activatefirstelement": [
+   "NFmiPressManager::dManActivateFirst"
+  ],
+  "activatefirstpassiveelement": [
+   "NFmiPressManager::dManActivateFirstPassive"
+  ],
+  "activatefirstsegment": [
+   "NFmiPressManager::dManActivateFirstSegment"
+  ],
+  "addafter": [
+   "NFmiPressText::dAddAfter",
+   "NFmiTextParamRect::dAddTextAfter"
+  ],
+  "addhour": [
+   "NFmiPressManager::dManAddHours"
+  ],
+  "addhours": [
+   "NFmiPressManager::dManAddHours"
+  ],
+  "addinfront": [
+   "NFmiPressText::dAddInFront",
+   "NFmiTextParamRect::dAddTextInFront"
+  ],
+  "additionalsymbolscale": [
+   "NFmiPressDescription::dSymbolSizeFactor"
+  ],
+  "additionsymbolscale": [
+   "NFmiPressDescription::dSymbolSizeFactor"
+  ],
+  "addlocaltime": [
+   "NFmiPressText::dAddLocalTime"
+  ],
+  "addstationname": [
+   "NFmiTextParamRect::dAddStationName"
+  ],
+  "aikaleima": [
+   "NFmiPressScaling::dFileTimestamp",
+   "NFmiPressText::dFileTimestamp"
+  ],
+  "aikaleimaformaatti": [
+   "NFmiPressProduct::dTimeStampFormat"
+  ],
+  "aikapaikka": [
+   "NFmiPressParam::dTimePlace"
+  ],
+  "aikapaikkasuht": [
+   "NFmiPressParam::dTimePlaceRelative"
+  ],
+  "aikapaikkasuhteellisena": [
+   "NFmiPressParam::dTimePlaceRelative"
+  ],
+  "aikasarja": [
+   "NFmiPressParam::dTimeTableRelative"
+  ],
+  "aikataulukko": [
+   "NFmiPressParam::dTimeTable"
+  ],
+  "aikataulukkosuht": [
+   "NFmiPressParam::dTimeTableRelative"
+  ],
+  "aikataulukkosuhteellisena": [
+   "NFmiPressParam::dTimeTableRelative"
+  ],
+  "aikataulukonaktiiviset": [
+   "NFmiPressTimeDescription::dTimeTableActive"
+  ],
+  "aikoja": [
+   "NFmiPressParam::dParamSubViews"
+  ],
+  "aktivoiekaelementti": [
+   "NFmiPressManager::dManActivateFirst"
+  ],
+  "aktivoiekapassiivinenelementti": [
+   "NFmiPressManager::dManActivateFirstPassive"
+  ],
+  "aktivoiekasegmentti": [
+   "NFmiPressManager::dManActivateFirstSegment"
+  ],
+  "alignment": [
+   "NFmiPressText::dDescTextAlignment",
+   "NFmiTextParamRect::dAlignment"
+  ],
+  "alkuskaalauspisteet": [
+   "NFmiPressImage::dImageDefSize",
+   "NFmiPressParam::dStationDefArea"
+  ],
+  "alldatafilescritical": [
+   "NFmiPressProduct::dAllDataFilesCritical"
+  ],
+  "allowmissing": [
+   "NFmiParamRect::dAllowMissing"
+  ],
+  "aluekeskiarvo": [
+   "NFmiParamRect::dAreaMean"
+  ],
+  "aluemaksimi": [
+   "NFmiParamRect::dAreaMaximum"
+  ],
+  "aluemaski": [
+   "NFmiPressDescription::dPressMaskNumber",
+   "NFmiPressManager::dManPressMaskNumber"
+  ],
+  "alueminimi": [
+   "NFmiParamRect::dAreaMinimum"
+  ],
+  "alueoperaatio": [
+   "NFmiPressParam::dAreaOperation"
+  ],
+  "aluerajat": [
+   "NFmiPressText::dTextBorders"
+  ],
+  "aluerajaus": [
+   "NFmiPressProduct::dUniBoundingBorder"
+  ],
+  "aluesumma": [
+   "NFmiParamRect::dAreaSum"
+  ],
+  "alueunioni": [
+   "NFmiParamRect::dAreaUnion"
+  ],
+  "alueyhdistelmä": [
+   "NFmiParamRect::dAreaUnion"
+  ],
+  "analysistime": [
+   "NFmiPressDataTimeText::dUseOriginTime"
+  ],
+  "analyysiaika": [
+   "NFmiPressDataTimeText::dUseOriginTime"
+  ],
+  "areaborders": [
+   "NFmiPressText::dTextBorders"
+  ],
+  "areamask": [
+   "NFmiPressDescription::dPressMaskNumber",
+   "NFmiPressManager::dManPressMaskNumber"
+  ],
+  "areamaximum": [
+   "NFmiParamRect::dAreaMaximum"
+  ],
+  "areamean": [
+   "NFmiParamRect::dAreaMean"
+  ],
+  "areaminimum": [
+   "NFmiParamRect::dAreaMinimum"
+  ],
+  "areaoperation": [
+   "NFmiPressParam::dAreaOperation"
+  ],
+  "areapath": [
+   "NFmiPressText::dTextBorders"
+  ],
+  "areasum": [
+   "NFmiParamRect::dAreaSum"
+  ],
+  "areaunion": [
+   "NFmiParamRect::dAreaUnion"
+  ],
+  "arkki": [
+   "NFmiPressProduct::dPageSize"
+  ],
+  "arvoistasymboli": [
+   "NFmiSymbolParamRect::dMapping"
+  ],
+  "arvokerroin": [
+   "NFmiParamRect::dValueFactor"
+  ],
+  "asema": [
+   "NFmiPressManager::dManStation",
+   "NFmiPressParam::dStation"
+  ],
+  "asemajaosakuvat": [
+   "NFmiPressManager::dManStationAndImages"
+  ],
+  "asemajatiedostonimet": [
+   "NFmiPressManager::dManStationAndImages"
+  ],
+  "asemalonlat": [
+   "NFmiPressParam::dStation"
+  ],
+  "asemalonlatillakartalle": [
+   "NFmiPressParam::dStationLonLatOnMap"
+  ],
+  "asemalonlatnimeävaihtaen": [
+   "NFmiPressParam::dStationNameReplace"
+  ],
+  "asemanimelläkartalle": [
+   "NFmiPressParam::dStationNameOnMap"
+  ],
+  "asemanimetparametrienjälkeen": [
+   "NFmiPressParam::dStationNamesAfterParams"
+  ],
+  "asemanimeävaihtaen": [
+   "NFmiPressManager::dManStationNewName",
+   "NFmiPressParam::dStationNameReplace"
+  ],
+  "asemannimetparametrienjälkeen": [
+   "NFmiPressParam::dStationNamesAfterParams"
+  ],
+  "asemapaikallakartalle": [
+   "NFmiPressParam::dStationPlaceOnMap"
+  ],
+  "asemataulukko": [
+   "NFmiPressParam::dStationTable",
+   "NFmiPressScaling::dEnd"
+  ],
+  "asemataulukonaktiiviset": [
+   "NFmiParamRect::dStationTableActive"
+  ],
+  "asemienmittaalue": [
+   "NFmiPressParam::dStationDefArea"
+  ],
+  "asemiensiirto": [
+   "NFmiPressParam::dStationRelocation"
+  ],
+  "asemiensijoitusalue": [
+   "NFmiPressParam::dStationPlotArea",
+   "NFmiPressScaling::dEnd"
+  ],
+  "aseminadatanpisteet": [
+   "NFmiPressParam::dStationsFromData"
+  ],
+  "aseminadatanpisteetrajaten": [
+   "NFmiPressParam::dStationsFromDataCropping"
+  ],
+  "auringonlasku": [
+   "NFmiSunTimeParamRect::dSunSet"
+  ],
+  "auringonnousu": [
+   "NFmiSunTimeParamRect::dSunRise"
+  ],
+  "avaaloki": [
+   "NFmiPressManager::dManOpenLog"
+  ],
+  "avoidorphansyllables": [
+   "NFmiPressDescription::dAvoidOrphanSyllables"
+  ],
+  "background": [
+   "NFmiPressProduct::dMapFile"
+  ],
+  "backupstation": [
+   "NFmiPressParam::dBackupStation"
+  ],
+  "boundingborder": [
+   "NFmiPressProduct::dUniBoundingBorder"
+  ],
+  "boundingbox": [
+   "NFmiPressProduct::dUniBoundingBorder"
+  ],
+  "bypassvalue": [
+   "NFmiPressTimeDescription::dBypassValue"
+  ],
+  "capitalize": [
+   "NFmiPressText::dFirstUpperCase",
+   "NFmiTextParamRect::dPRFirstUpperCase"
+  ],
+  "charspacejustification": [
+   "NFmiPressText::dCharSpace",
+   "NFmiTextParamRect::dRelCharWidth"
+  ],
+  "clip": [
+   "NFmiPressImage::dImageClippingRectangle"
+  ],
+  "clippingpath": [
+   "NFmiPressImage::dImageClippingPath"
+  ],
+  "clippingrectangle": [
+   "NFmiPressImage::dImageClippingRectangle",
+   "NFmiPressProduct::dClippingRectangle"
+  ],
+  "closelogfile": [
+   "NFmiPressManager::dManCloseLog"
+  ],
+  "cmykcolor": [
+   "NFmiPressDescription::dColor"
+  ],
+  "cmykmapping": [
+   "NFmiTextParamRect::dCMYKMapping"
+  ],
+  "cmykmuunnos": [
+   "NFmiTextParamRect::dCMYKMapping"
+  ],
+  "cmykväri": [
+   "NFmiPressDescription::dColor"
+  ],
+  "color": [
+   "NFmiPressDescription::dColor"
+  ],
+  "coordinatesfrommainmap": [
+   "NFmiPressParam::dCoordinatesFromMainMap"
+  ],
+  "correctmaxtemp": [
+   "NFmiParamRect::dTempMaxCorrection"
+  ],
+  "correctmintemp": [
+   "NFmiParamRect::dTempMinCorrection"
+  ],
+  "currentscalingandclipping": [
+   "NFmiPressImage::dImagePlottingAndClipping"
+  ],
+  "currentscalingpoints": [
+   "NFmiPressImage::dImagePlottingView",
+   "NFmiPressParam::dStationPlotArea"
+  ],
+  "cvversio": [
+   "NFmiPressProduct::dCVversion"
+  ],
+  "cvversion": [
+   "NFmiPressProduct::dCVversion"
+  ],
+  "data": [
+   "NFmiPressManager::dManData",
+   "NFmiPressParam::dSegmentDataFile",
+   "NFmiPressProduct::dDataFile"
+  ],
+  "dataaikaleimalla": [
+   "NFmiPressProduct::dDataFileTimeStamp"
+  ],
+  "datacoordinatesmoved": [
+   "NFmiPressParam::dDataCoordinatesMoved"
+  ],
+  "datafile": [
+   "NFmiPressParam::dSegmentDataFile",
+   "NFmiPressProduct::dDataFile"
+  ],
+  "datafilescritical": [
+   "NFmiPressProduct::dAllDataFilesCritical"
+  ],
+  "datafilesnotcritical": [
+   "NFmiPressProduct::dDataFilesNotCritical"
+  ],
+  "datafilewithtimestamp": [
+   "NFmiPressProduct::dDataFileTimeStamp"
+  ],
+  "datankoordinaatitsiirretty": [
+   "NFmiPressParam::dDataCoordinatesMoved"
+  ],
+  "datanotneeded": [
+   "NFmiPressParam::dDataNotNeeded"
+  ],
+  "datatimestamp": [
+   "NFmiPressProduct::dProductWithDataTimeStamp"
+  ],
+  "date": [
+   "NFmiPressProduct::dDate"
+  ],
+  "day": [
+   "NFmiPressComputerTimeText::dTimeTextDays",
+   "NFmiPressTimeDescription::dRelDay"
+  ],
+  "dayaddition": [
+   "NFmiPressTimeDescription::dDayAddition"
+  ],
+  "daydifference": [
+   "NFmiPressComputerTimeText::dTimeTextDays"
+  ],
+  "deactivatefirstactiveelement": [
+   "NFmiPressManager::dManDeactivateFirstActive"
+  ],
+  "deactivatefirstelement": [
+   "NFmiPressManager::dManDeactivateFirst"
+  ],
+  "deactivatefirstsegment": [
+   "NFmiPressManager::dManDeactivateFirstSegment"
+  ],
+  "deaktivoiekaaktiivinenelementti": [
+   "NFmiPressManager::dManDeactivateFirstActive"
+  ],
+  "deaktivoiekaelementti": [
+   "NFmiPressManager::dManDeactivateFirst"
+  ],
+  "deaktivoiekasegmentti": [
+   "NFmiPressManager::dManDeactivateFirstSegment"
+  ],
+  "degreeday": [
+   "NFmiParamRect::dDegreeDays"
+  ],
+  "degreedays": [
+   "NFmiParamRect::dDegreeDays"
+  ],
+  "deletescandinavianfromproductname": [
+   "NFmiPressProduct::dChangeScandinavian"
+  ],
+  "detachsign": [
+   "NFmiNumberParamRect::dDetachSign"
+  ],
+  "directory": [
+   "NFmiPressImage::dImageDir",
+   "NFmiPressText::dTextDir",
+   "NFmiPsSymbol::dSymbolDir"
+  ],
+  "distancecheck": [
+   "NFmiPressParam::dDistanceCheck"
+  ],
+  "dottocomma": [
+   "NFmiNumberParamRect::dDotToComma"
+  ],
+  "eidataa": [
+   "NFmiPressParam::dDataNotNeeded"
+  ],
+  "eikääntyvätarvot": [
+   "NFmiRotatingParamRect::dNotRotInterval"
+  ],
+  "eioikeatasaus": [
+   "NFmiPressText::dNotRightJustification"
+  ],
+  "eipakollisetdatatiedostot": [
+   "NFmiPressProduct::dDataFilesNotCritical"
+  ],
+  "eirivinsiirto": [
+   "NFmiPressScaling::dNoLineFeed"
+  ],
+  "eirivinvaihto": [
+   "NFmiPressScaling::dNoLineFeed"
+  ],
+  "encoding": [
+   "NFmiPressProduct::dEncoding"
+  ],
+  "end": [
+   "NFmiPressDescription::dEnd"
+  ],
+  "enkoodaus": [
+   "NFmiPressProduct::dEncoding"
+  ],
+  "ensisijainendata": [
+   "NFmiPressParam::dSegmentPrimaryDataFile"
+  ],
+  "equidistanceandadjust": [
+   "NFmiParamRect::dEquiDistanceJust"
+  ],
+  "equidistanceandadjusting": [
+   "NFmiParamRect::dEquiDistanceJust"
+  ],
+  "equidistancemarking": [
+   "NFmiParamRect::dEquiDistanceMarking"
+  ],
+  "extremes": [
+   "NFmiParamRect::dExtremePlotting"
+  ],
+  "fahrenheit": [
+   "NFmiParamRect::dFahrenheit"
+  ],
+  "file": [
+   "NFmiPressImage::dImageFile",
+   "NFmiPressText::dFile"
+  ],
+  "filewithtimestamp": [
+   "NFmiPressImage::dImageFileWithTimeStamp"
+  ],
+  "fillwithunderscore": [
+   "NFmiTextParamRect::dFillWithUnderscore"
+  ],
+  "finnishtimezone": [
+   "NFmiTimeParamRect::dFinnishTimezone"
+  ],
+  "firstuppercase": [
+   "NFmiPressText::dFirstUpperCase",
+   "NFmiTextParamRect::dPRFirstUpperCase"
+  ],
+  "font": [
+   "NFmiPressDescription::dDescFont",
+   "NFmiTextParamRect::dFont"
+  ],
+  "fontti": [
+   "NFmiPressDescription::dDescFont",
+   "NFmiTextParamRect::dFont"
+  ],
+  "formaatti": [
+   "NFmiNumberParamRect::dFormat",
+   "NFmiPressTimeText::dTimeTextFormat",
+   "NFmiTimeParamRect::dTimeFormat"
+  ],
+  "format": [
+   "NFmiNumberParamRect::dFormat",
+   "NFmiPressTimeText::dTimeTextFormat",
+   "NFmiTimeParamRect::dTimeFormat"
+  ],
+  "frommeanwindtomax": [
+   "NFmiParamRect::dFromMeanWindToMax"
+  ],
+  "gap": [
+   "NFmiPressProduct::dGap"
+  ],
+  "gifrajaus": [
+   "NFmiPressProduct::dBoundingBorder"
+  ],
+  "gifrectangle": [
+   "NFmiPressProduct::dBoundingBorder"
+  ],
+  "grid": [
+   "NFmiPressParam::dGridMode"
+  ],
+  "hakemisto": [
+   "NFmiPressImage::dImageDir",
+   "NFmiPressText::dTextDir",
+   "NFmiPsSymbol::dSymbolDir"
+  ],
+  "headerfont": [
+   "NFmiPressText::dHeaderFont"
+  ],
+  "headersize": [
+   "NFmiPressText::dHeaderSize"
+  ],
+  "heightscale": [
+   "NFmiScalingParamRect::dHeightScale"
+  ],
+  "hila": [
+   "NFmiPressParam::dGridMode"
+  ],
+  "hour": [
+   "NFmiPressTimeDescription::dHour"
+  ],
+  "hourdifference": [
+   "NFmiPressComputerTimeText::dTimeTextHours"
+  ],
+  "hoursfromdata": [
+   "NFmiPressParam::dRelativeDataTime",
+   "NFmiPressProduct::dRelativeDataTime"
+  ],
+  "hourstep": [
+   "NFmiPressTimeDescription::dHourStep"
+  ],
+  "hybridipinta": [
+   "NFmiPressParam::dSegmentHybridLevel"
+  ],
+  "hybridipintapaikka": [
+   "NFmiPressParam::dHybridLevelPlace"
+  ],
+  "hybridlevel": [
+   "NFmiPressParam::dSegmentHybridLevel"
+  ],
+  "hybridlevelplace": [
+   "NFmiPressParam::dHybridLevelPlace"
+  ],
+  "hyväksymisväli": [
+   "NFmiParamRect::dAcceptanceInterval"
+  ],
+  "ident": [
+   "NFmiStationPoint::dIdent"
+  ],
+  "includenightsymbols": [
+   "NFmiSymbolParamRect::dIncludeNightSymbols"
+  ],
+  "indent": [
+   "NFmiPressText::dIndent"
+  ],
+  "initialscalingpoints": [
+   "NFmiPressImage::dImageDefSize",
+   "NFmiPressParam::dStationDefArea"
+  ],
+  "inparagraph": [
+   "NFmiPressText::dInParagraph"
+  ],
+  "integrationperiod": [
+   "NFmiParamRect::dIntegrationPeriod"
+  ],
+  "integrointijakso": [
+   "NFmiParamRect::dIntegrationPeriod"
+  ],
+  "irrotaetumerkki": [
+   "NFmiNumberParamRect::dDetachSign"
+  ],
+  "isoalkukirjain": [
+   "NFmiPressText::dFirstUpperCase",
+   "NFmiTextParamRect::dPRFirstUpperCase"
+  ],
+  "isoillakirjaimilla": [
+   "NFmiPressText::dUpperCase",
+   "NFmiTextParamRect::dPRUpperCase"
+  ],
+  "isollaalkukirjaimella": [
+   "NFmiPressText::dFirstUpperCase",
+   "NFmiTextParamRect::dPRFirstUpperCase"
+  ],
+  "isotkirjaimet": [
+   "NFmiPressText::dUpperCase",
+   "NFmiTextParamRect::dPRUpperCase"
+  ],
+  "jäädytettypäivä": [
+   "NFmiPressTimeDescription::dRelDay"
+  ],
+  "kallistus": [
+   "NFmiPressImage::dImageShear"
+  ],
+  "kappaleensiirto": [
+   "NFmiPressText::dParagraphMove"
+  ],
+  "keskiarvo": [
+   "NFmiParamRect::dMean"
+  ],
+  "keskituulestamaksimi": [
+   "NFmiParamRect::dFromMeanWindToMax"
+  ],
+  "kesätalvinimi": [
+   "NFmiPressImage::dSummerWinterImageFile"
+  ],
+  "kesätalvitiedosto": [
+   "NFmiPressImage::dSummerWinterImageFile"
+  ],
+  "kesätalvivalinta": [
+   "NFmiPressImage::dSummerWinterChoise"
+  ],
+  "kesätalvivalintatarkentaen": [
+   "NFmiPressImage::dSummerWinterImageFile"
+  ],
+  "kieli": [
+   "NFmiPressDescription::dLanguage",
+   "NFmiPressManager::dManLanguage",
+   "NFmiPressText::dTextLanguage",
+   "NFmiTimeParamRect::dParamRectLanguage"
+  ],
+  "kierto": [
+   "NFmiPressScaling::dRotate"
+  ],
+  "kiertoensin": [
+   "NFmiPressImage::dRotateFirst"
+  ],
+  "kirjasin": [
+   "NFmiPressDescription::dDescFont",
+   "NFmiTextParamRect::dFont"
+  ],
+  "kohdistus": [
+   "NFmiPressText::dDescTextAlignment",
+   "NFmiTextParamRect::dAlignment"
+  ],
+  "koko": [
+   "NFmiPressScaling::dSymbolSize",
+   "NFmiPressText::dSymbolSize",
+   "NFmiSymbolGroup::dGroupSize",
+   "NFmiTextParamRect::dParamSize"
+  ],
+  "kokokerroin": [
+   "NFmiPressImage::dImageSizeFactor",
+   "NFmiPressProduct::dProductSizeFactor",
+   "NFmiPsSymbol::dPsRelSize",
+   "NFmiSymbolParamRect::dRelSize"
+  ],
+  "korjaamaksimit": [
+   "NFmiParamRect::dTempMaxCorrection"
+  ],
+  "korjaaminimit": [
+   "NFmiParamRect::dTempMinCorrection"
+  ],
+  "korkeusskaala": [
+   "NFmiScalingParamRect::dHeightScale"
+  ],
+  "korvattavamuunnosarvo": [
+   "NFmiSubstituteParamRect::dMappingSubstituteValue"
+  ],
+  "kuunvaihe": [
+   "NFmiParamRect::dIsMoonPhase"
+  ],
+  "kuunvaiheet": [
+   "NFmiParamRect::dIsMoonPhase"
+  ],
+  "kuvakansio": [
+   "NFmiPressDescription::dDescSymbolSet",
+   "NFmiPsSymbol::dSymbolDir",
+   "NFmiSymbolParamRect::dSymbolDirectory"
+  ],
+  "kuvienuudelleenskaalaus": [
+   "NFmiPressDescription::dSymbolSizeFactor"
+  ],
+  "käytäasemienpaikallistaaikaa": [
+   "NFmiPressParam::dStationsLocalTime"
+  ],
+  "käytädatanalkuaikaa": [
+   "NFmiPressParam::dDataTime",
+   "NFmiPressProduct::dDataTime"
+  ],
+  "käytäeilistätarvittaessa": [
+   "NFmiPressDescription::dUseBackupPreviousDay"
+  ],
+  "käytävaraaikaa": [
+   "NFmiParamRect::dUseBackupTime"
+  ],
+  "käännä": [
+   "NFmiParamRect::dRotatingAngle"
+  ],
+  "kääntäväparametri": [
+   "NFmiRotatingParamRect::dSecondPar"
+  ],
+  "laitavarastoon": [
+   "NFmiParamRect::dPutInStorage"
+  ],
+  "language": [
+   "NFmiPressDescription::dLanguage",
+   "NFmiPressManager::dManLanguage",
+   "NFmiPressText::dTextLanguage",
+   "NFmiTimeParamRect::dParamRectLanguage"
+  ],
+  "lasku": [
+   "NFmiSunTimeParamRect::dSunSet"
+  ],
+  "latitude": [
+   "NFmiStationPoint::dLatitude"
+  ],
+  "leftmargin": [
+   "NFmiPressText::dLeftMargin"
+  ],
+  "leikkausalue": [
+   "NFmiPressProduct::dClippingRectangle"
+  ],
+  "level": [
+   "NFmiParamRect::dLevel",
+   "NFmiPressParam::dSegmentLevel"
+  ],
+  "levelplace": [
+   "NFmiPressParam::dLevelPlace"
+  ],
+  "leveltable": [
+   "NFmiPressParam::dLevelTable"
+  ],
+  "leveyskerroin": [
+   "NFmiPressText::dWidthFactor",
+   "NFmiTextParamRect::dWidthFactor"
+  ],
+  "leveysskaala": [
+   "NFmiScalingParamRect::dWidthScale"
+  ],
+  "liehureuna": [
+   "NFmiPressText::dNotRightJustification"
+  ],
+  "linefeed": [
+   "NFmiPressText::dLF"
+  ],
+  "linefeedfactor": [
+   "NFmiPressText::dLFFactor"
+  ],
+  "lisääasemannimi": [
+   "NFmiTextParamRect::dAddStationName"
+  ],
+  "lisääeteen": [
+   "NFmiPressText::dAddInFront",
+   "NFmiTextParamRect::dAddTextInFront"
+  ],
+  "lisääpaikallinenaika": [
+   "NFmiPressText::dAddLocalTime"
+  ],
+  "lisääperään": [
+   "NFmiPressText::dAddAfter",
+   "NFmiTextParamRect::dAddTextAfter"
+  ],
+  "logtext": [
+   "NFmiPressParam::dLogText"
+  ],
+  "logtextadd": [
+   "NFmiPressParam::dLogTextAdd"
+  ],
+  "lokiteksti": [
+   "NFmiPressParam::dLogText"
+  ],
+  "lokitekstilisäys": [
+   "NFmiPressParam::dLogTextAdd"
+  ],
+  "longitude": [
+   "NFmiStationPoint::dLongitude"
+  ],
+  "longminus": [
+   "NFmiPressDescription::dLongNumberMinus"
+  ],
+  "lonlat": [
+   "NFmiStationPoint::dLonLat"
+  ],
+  "lonlatcornernames": [
+   "NFmiPressArea::dLonLatCornerNames"
+  ],
+  "lonlatcorners": [
+   "NFmiPressArea::dLonLatCorners"
+  ],
+  "lonlatcornersnames": [
+   "NFmiPressArea::dLonLatCornerNames"
+  ],
+  "lonlatkulmat": [
+   "NFmiPressArea::dLonLatCorners"
+  ],
+  "lonlatnimet": [
+   "NFmiPressArea::dLonLatCornerNames"
+  ],
+  "loppu": [
+   "NFmiPressDescription::dEnd"
+  ],
+  "lowercase": [
+   "NFmiPressText::dLowerCase",
+   "NFmiTextParamRect::dPRLowerCase"
+  ],
+  "lukumäärä": [
+   "NFmiPressProduct::dSubViews"
+  ],
+  "lyhyelläviivalla": [
+   "NFmiPressDescription::dShortNumberMinus"
+  ],
+  "läheisyysesto": [
+   "NFmiPressParam::dDistanceCheck"
+  ],
+  "lämmitystarve": [
+   "NFmiParamRect::dDegreeDays"
+  ],
+  "lämmitystarveluku": [
+   "NFmiParamRect::dDegreeDays"
+  ],
+  "lämpötilahetkellinen": [
+   "NFmiParamRect::dTempNotMean"
+  ],
+  "maailmakulmat": [
+   "NFmiPressArea::dWorldXYCorners"
+  ],
+  "magicpolku": [
+   "NFmiPressProduct::dMagicSavePath"
+  ],
+  "magicsavepath": [
+   "NFmiPressProduct::dMagicSavePath"
+  ],
+  "mainheaderfont": [
+   "NFmiPressText::dMainHeaderFont"
+  ],
+  "mainheadersize": [
+   "NFmiPressText::dMainHeaderSize"
+  ],
+  "mainmap": [
+   "NFmiPressParam::dMainArea"
+  ],
+  "makeaftersegments": [
+   "NFmiPressScaling::dMakeAsLast"
+  ],
+  "makeatend": [
+   "NFmiPressScaling::dMakeAsLast"
+  ],
+  "makeelementsaftersegments": [
+   "NFmiPressProduct::dMakeElementsAfterSegments"
+  ],
+  "makeproduct": [
+   "NFmiPressManager::dManWritePs"
+  ],
+  "maksimi": [
+   "NFmiParamRect::dMaximum"
+  ],
+  "maksimimäärä": [
+   "NFmiPressNameDay::dMaxNumber"
+  ],
+  "maksimipituus": [
+   "NFmiPressNameDay::dMaxLength",
+   "NFmiPressText::dMaxTextLength",
+   "NFmiTextParamRect::dPRMaxTextLength"
+  ],
+  "mandatorydata": [
+   "NFmiPressProduct::dMandatoryDataFile"
+  ],
+  "mandatorydatafile": [
+   "NFmiPressProduct::dMandatoryDataFile"
+  ],
+  "mapdefsize": [
+   "NFmiPressImage::dImageDefSize",
+   "NFmiPressProduct::dMapDefSize"
+  ],
+  "mapfile": [
+   "NFmiPressProduct::dMapFile"
+  ],
+  "mapisreduced": [
+   "NFmiPressProduct::dMapIsReduced"
+  ],
+  "mapping": [
+   "NFmiSymbolParamRect::dMapping",
+   "NFmiTextParamRect::dTextMapping"
+  ],
+  "mappingvaluetosubstitute": [
+   "NFmiSubstituteParamRect::dMappingSubstituteValue"
+  ],
+  "margin": [
+   "NFmiPressProduct::dMargin"
+  ],
+  "mask": [
+   "NFmiPressDescription::dMaskNumber",
+   "NFmiPressManager::dManMaskNumber"
+  ],
+  "maskfile": [
+   "NFmiPressProduct::dMaskFile"
+  ],
+  "maski": [
+   "NFmiPressDescription::dMaskNumber",
+   "NFmiPressManager::dManMaskNumber"
+  ],
+  "maskidata": [
+   "NFmiPressProduct::dMaskFile"
+  ],
+  "maximum": [
+   "NFmiParamRect::dMaximum"
+  ],
+  "maxlength": [
+   "NFmiPressNameDay::dMaxLength",
+   "NFmiPressText::dMaxTextLength",
+   "NFmiTextParamRect::dPRMaxTextLength"
+  ],
+  "maxnumber": [
+   "NFmiPressNameDay::dMaxNumber"
+  ],
+  "maxpituus": [
+   "NFmiPressText::dMaxTextLength",
+   "NFmiTextParamRect::dPRMaxTextLength"
+  ],
+  "mean": [
+   "NFmiParamRect::dMean"
+  ],
+  "merkkivälinsäätö": [
+   "NFmiPressText::dCharSpace",
+   "NFmiTextParamRect::dRelCharWidth"
+  ],
+  "metapolku": [
+   "NFmiPressProduct::dMagicSavePath"
+  ],
+  "minimi": [
+   "NFmiParamRect::dMinimum"
+  ],
+  "minimum": [
+   "NFmiParamRect::dMinimum"
+  ],
+  "minute": [
+   "NFmiPressTimeDescription::dMinute"
+  ],
+  "minuutti": [
+   "NFmiPressTimeDescription::dMinute"
+  ],
+  "missingvalue": [
+   "NFmiParamRect::dMissingValueString"
+  ],
+  "mittaalue": [
+   "NFmiPressImage::dImageDefSize",
+   "NFmiPressProduct::dMapDefSize"
+  ],
+  "monimuunnos": [
+   "NFmiParamRect::dMultiMapping"
+  ],
+  "moniparametrit": [
+   "NFmiParamRect::dMultiParams"
+  ],
+  "moonphase": [
+   "NFmiParamRect::dIsMoonPhase"
+  ],
+  "multimapping": [
+   "NFmiParamRect::dMultiMapping"
+  ],
+  "multiparameters": [
+   "NFmiParamRect::dMultiParams"
+  ],
+  "multiparams": [
+   "NFmiParamRect::dMultiParams"
+  ],
+  "muunnos": [
+   "NFmiSymbolParamRect::dMapping",
+   "NFmiTextParamRect::dTextMapping"
+  ],
+  "name": [
+   "NFmiPsSymbol::dConstantSymbol",
+   "NFmiSymbolParamRect::dConstSymbolName"
+  ],
+  "newestdatafile": [
+   "NFmiPressProduct::dNewestDataFile"
+  ],
+  "newfilemoving": [
+   "NFmiPressImage::dNewImageRel"
+  ],
+  "newimage": [
+   "NFmiPressImage::dNewImage"
+  ],
+  "newname": [
+   "NFmiPressImage::dNewImageName"
+  ],
+  "newrelatively": [
+   "NFmiPressImage::dNewImageRel"
+  ],
+  "newrelativelywithtimestamp": [
+   "NFmiPressImage::dNewImageRelWithTimeStamp"
+  ],
+  "nimi": [
+   "NFmiPressImage::dImageFile",
+   "NFmiPsSymbol::dConstantSymbol",
+   "NFmiSymbolParamRect::dConstSymbolName"
+  ],
+  "nimiaikaleimalla": [
+   "NFmiPressImage::dImageFileWithTimeStamp"
+  ],
+  "noalignment": [
+   "NFmiPressText::dNotRightJustification"
+  ],
+  "nojustification": [
+   "NFmiPressText::dNotRightJustification"
+  ],
+  "nolinefeed": [
+   "NFmiPressScaling::dNoLineFeed"
+  ],
+  "nollaviivalla": [
+   "NFmiNumberParamRect::dZeroMinus"
+  ],
+  "notrightjustification": [
+   "NFmiPressText::dNotRightJustification"
+  ],
+  "notrotatinginterval": [
+   "NFmiRotatingParamRect::dNotRotInterval"
+  ],
+  "notrotatingrange": [
+   "NFmiRotatingParamRect::dNotRotInterval"
+  ],
+  "notrotinterval": [
+   "NFmiRotatingParamRect::dNotRotInterval"
+  ],
+  "notrotrange": [
+   "NFmiRotatingParamRect::dNotRotInterval"
+  ],
+  "nousu": [
+   "NFmiSunTimeParamRect::dSunRise"
+  ],
+  "numbermapping": [
+   "NFmiParamRect::dInterval2Number"
+  ],
+  "numeromuunnos": [
+   "NFmiParamRect::dInterval2Number"
+  ],
+  "numerotlyhyelläviivalla": [
+   "NFmiPressDescription::dShortNumberMinus"
+  ],
+  "numerotpitkälläviivalla": [
+   "NFmiPressDescription::dLongNumberMinus"
+  ],
+  "nykyskaalausjarajaus": [
+   "NFmiPressImage::dImagePlottingAndClipping"
+  ],
+  "nykyskaalauspisteet": [
+   "NFmiPressImage::dImagePlottingView",
+   "NFmiPressParam::dStationPlotArea"
+  ],
+  "ohitusarvo": [
+   "NFmiPressTimeDescription::dBypassValue"
+  ],
+  "oikearaja": [
+   "NFmiPressText::dRightMargin"
+  ],
+  "onlyformissingprecedingimage": [
+   "NFmiPressDescription::dMissingPrecedingImage"
+  ],
+  "onlysupplement": [
+   "NFmiPressParam::dSupplement"
+  ],
+  "openlogfile": [
+   "NFmiPressManager::dManOpenLog"
+  ],
+  "optimizeglobalobs": [
+   "NFmiPressParam::dOptimizeGlobalObs"
+  ],
+  "optimoimaailmahavainnot": [
+   "NFmiPressParam::dOptimizeGlobalObs"
+  ],
+  "orientation": [
+   "NFmiPressArea::dOrientation"
+  ],
+  "osaalue": [
+   "NFmiParamRect::dRelPlace",
+   "NFmiPressScaling::dRelSymbolSize"
+  ],
+  "otavarastosta": [
+   "NFmiParamRect::dUseFromStorage"
+  ],
+  "otavarastostaehdolla": [
+   "NFmiParamRect::dUseFromStorageCond"
+  ],
+  "otavarastostaeteen": [
+   "NFmiParamRect::dUseFromStorageInFrontOf"
+  ],
+  "otsikkofontti": [
+   "NFmiPressText::dHeaderFont"
+  ],
+  "otsikkokirjasin": [
+   "NFmiPressText::dHeaderFont"
+  ],
+  "otsikkokoko": [
+   "NFmiPressText::dHeaderSize"
+  ],
+  "outdir": [
+   "NFmiPressProduct::dOutDir"
+  ],
+  "outdirectory": [
+   "NFmiPressProduct::dOutDir"
+  ],
+  "outputmode": [
+   "NFmiPressManager::dManOutputMode",
+   "NFmiPressProduct::dOutputMode"
+  ],
+  "pagesize": [
+   "NFmiPressProduct::dPageSize"
+  ],
+  "paikansiirto": [
+   "NFmiParamRect::dPlaceMove",
+   "NFmiPressImage::dImagePlaceMove",
+   "NFmiPressScaling::dPsPlaceMove"
+  ],
+  "paikka": [
+   "NFmiPressImage::dImagePlaceMove",
+   "NFmiPressParam::dStationPlaceOnMap",
+   "NFmiPressSameSymbols::dPlace",
+   "NFmiPressScaling::dSymbolPlace"
+  ],
+  "paikkakoordinaatitpääkartasta": [
+   "NFmiPressParam::dCoordinatesFromMainMap"
+  ],
+  "paikkamatriisi": [
+   "NFmiPressParam::dStationPlaceMatrixOnMap"
+  ],
+  "paikkataulukko": [
+   "NFmiPressSameSymbols::dPlaceTable"
+  ],
+  "paikkojenmittaalue": [
+   "NFmiPressSameSymbols::dPlaceDefArea"
+  ],
+  "paikkojensijoitusalue": [
+   "NFmiPressSameSymbols::dPlacePlotArea"
+  ],
+  "painepinta": [
+   "NFmiParamRect::dLevel",
+   "NFmiPressParam::dSegmentLevel"
+  ],
+  "painepintapaikka": [
+   "NFmiPressParam::dLevelPlace"
+  ],
+  "painepintataulukko": [
+   "NFmiPressParam::dLevelTable"
+  ],
+  "painotettukeskiarvo": [
+   "NFmiParamRect::dWeightedMean"
+  ],
+  "pakkasenpurevuus": [
+   "NFmiParamRect::dWindCill"
+  ],
+  "pakollinendata": [
+   "NFmiPressProduct::dMandatoryDataFile"
+  ],
+  "pakollisetdatatiedostot": [
+   "NFmiPressProduct::dAllDataFilesCritical"
+  ],
+  "palette": [
+   "NFmiPressProduct::dPalette"
+  ],
+  "paletti": [
+   "NFmiPressProduct::dPalette"
+  ],
+  "palstaan": [
+   "NFmiPressText::dInParagraph"
+  ],
+  "palstanrajat": [
+   "NFmiPressText::dParagraphBorders"
+  ],
+  "paragraphborders": [
+   "NFmiPressText::dParagraphBorders"
+  ],
+  "paragraphmove": [
+   "NFmiPressText::dParagraphMove"
+  ],
+  "param": [
+   "NFmiParamRect::dParam"
+  ],
+  "parameter": [
+   "NFmiParamRect::dParam"
+  ],
+  "parametri": [
+   "NFmiParamRect::dParam"
+  ],
+  "paramstepsize": [
+   "NFmiPressParam::dParamStepSize"
+  ],
+  "paramsubviews": [
+   "NFmiPressParam::dParamSubViews"
+  ],
+  "parentheses": [
+   "NFmiTextParamRect::dParenthesis"
+  ],
+  "parenthesis": [
+   "NFmiTextParamRect::dParenthesis"
+  ],
+  "path": [
+   "NFmiPressImage::dImagePath",
+   "NFmiPressText::dTextPath"
+  ],
+  "pienetkirjaimet": [
+   "NFmiPressText::dLowerCase",
+   "NFmiTextParamRect::dPRLowerCase"
+  ],
+  "pienilläkirjaimilla": [
+   "NFmiPressText::dLowerCase",
+   "NFmiTextParamRect::dPRLowerCase"
+  ],
+  "pistekulmat": [
+   "NFmiPressArea::dXYCorners"
+  ],
+  "pistepilkuksi": [
+   "NFmiNumberParamRect::dDotToComma"
+  ],
+  "pitkälläviivalla": [
+   "NFmiPressDescription::dLongNumberMinus"
+  ],
+  "pituuspiiri": [
+   "NFmiPressArea::dOrientation"
+  ],
+  "place": [
+   "NFmiPressSameSymbols::dPlace",
+   "NFmiPressScaling::dSymbolPlace",
+   "NFmiStationPoint::dCoordinates"
+  ],
+  "placedefarea": [
+   "NFmiPressSameSymbols::dPlaceDefArea"
+  ],
+  "placemove": [
+   "NFmiParamRect::dPlaceMove",
+   "NFmiPressImage::dImagePlaceMove",
+   "NFmiPressScaling::dPsPlaceMove"
+  ],
+  "placemovealternating": [
+   "NFmiParamRect::dPlaceMoveAlternating"
+  ],
+  "placeonmap": [
+   "NFmiPressParam::dStationPlaceOnMap"
+  ],
+  "placeplotarea": [
+   "NFmiPressSameSymbols::dPlacePlotArea"
+  ],
+  "placetable": [
+   "NFmiPressSameSymbols::dPlaceTable"
+  ],
+  "plottingandclipping": [
+   "NFmiPressImage::dImagePlottingAndClipping"
+  ],
+  "plottingview": [
+   "NFmiPressImage::dImagePlottingView",
+   "NFmiPressProduct::dPlottingView"
+  ],
+  "pohja": [
+   "NFmiPressProduct::dMapFile"
+  ],
+  "pohjaonps": [
+   "NFmiPressProduct::dMapIsReduced"
+  ],
+  "pohjaonriisuttu": [
+   "NFmiPressProduct::dMapIsReduced"
+  ],
+  "pointcorners": [
+   "NFmiPressArea::dXYCorners"
+  ],
+  "poistaskandittuotenimestä": [
+   "NFmiPressProduct::dChangeScandinavian"
+  ],
+  "poistaääkkösettuotenimestä": [
+   "NFmiPressProduct::dChangeScandinavian"
+  ],
+  "polku": [
+   "NFmiPressImage::dImagePath",
+   "NFmiPressText::dTextPath"
+  ],
+  "presstimestamp": [
+   "NFmiPressProduct::dProductWithPressTimeStamp"
+  ],
+  "primarydata": [
+   "NFmiPressParam::dSegmentPrimaryDataFile"
+  ],
+  "primarydatafile": [
+   "NFmiPressParam::dSegmentPrimaryDataFile"
+  ],
+  "printname": [
+   "NFmiStationPoint::dPrintName"
+  ],
+  "printonce": [
+   "NFmiPressScaling::dPrintOnce"
+  ],
+  "probability": [
+   "NFmiParamRect::dProbability"
+  ],
+  "producer": [
+   "NFmiPressDescription::dProducer"
+  ],
+  "product": [
+   "NFmiPressManager::dManProduct",
+   "NFmiPressProduct::dProduct"
+  ],
+  "productname": [
+   "NFmiPressManager::dManProduct",
+   "NFmiPressProduct::dProduct"
+  ],
+  "productnameformat": [
+   "NFmiPressManager::dManProductFormat",
+   "NFmiPressProduct::dProductNameFormat"
+  ],
+  "productnamenumbering": [
+   "NFmiPressManager::dManNumberAddingToName",
+   "NFmiPressProduct::dNumberAddingToName"
+  ],
+  "productnametimeformat": [
+   "NFmiPressProduct::dProductNameTimeFormat"
+  ],
+  "projection": [
+   "NFmiPressArea::dProjection"
+  ],
+  "projektio": [
+   "NFmiPressArea::dProjection"
+  ],
+  "putinstorage": [
+   "NFmiParamRect::dPutInStorage"
+  ],
+  "puuttuvaarvo": [
+   "NFmiParamRect::dMissingValueString"
+  ],
+  "pystylongitudi": [
+   "NFmiRotatingParamRect::dVerticalLong"
+  ],
+  "pystypituuspiiri": [
+   "NFmiRotatingParamRect::dVerticalLong"
+  ],
+  "pystyssä": [
+   "NFmiPressArea::dOrientation"
+  ],
+  "pyöristys": [
+   "NFmiParamRect::dRounding"
+  ],
+  "päivä": [
+   "NFmiPressComputerTimeText::dTimeTextDays",
+   "NFmiPressTimeDescription::dRelDay"
+  ],
+  "päiväerotus": [
+   "NFmiPressComputerTimeText::dTimeTextDays"
+  ],
+  "päivälisäys": [
+   "NFmiPressTimeDescription::dDayAddition"
+  ],
+  "päivämäärä": [
+   "NFmiPressProduct::dDate"
+  ],
+  "pääotsikkofontti": [
+   "NFmiPressText::dMainHeaderFont"
+  ],
+  "pääotsikkokirjasin": [
+   "NFmiPressText::dMainHeaderFont"
+  ],
+  "pääotsikkokoko": [
+   "NFmiPressText::dMainHeaderSize"
+  ],
+  "rajaus": [
+   "NFmiPressImage::dImageClippingRectangle",
+   "NFmiPressProduct::dClippingRectangle"
+  ],
+  "rajauspisteet": [
+   "NFmiPressImage::dImageClippingPath"
+  ],
+  "randominterval": [
+   "NFmiParamRect::dRandomInterval"
+  ],
+  "randomization": [
+   "NFmiParamRect::dRandomModifying"
+  ],
+  "randomizationinterval": [
+   "NFmiParamRect::dRandomInterval"
+  ],
+  "randommodifying": [
+   "NFmiParamRect::dRandomModifying"
+  ],
+  "referenssilatitudi": [
+   "NFmiPressArea::dTrueLat"
+  ],
+  "reflat": [
+   "NFmiPressArea::dTrueLat"
+  ],
+  "relativehour": [
+   "NFmiPressTimeDescription::dRelHour"
+  ],
+  "relativehours": [
+   "NFmiPressManager::dManRelativeHours",
+   "NFmiPressTimeDescription::dRelHour"
+  ],
+  "relativehoursfromdata": [
+   "NFmiPressParam::dRelativeDataTime",
+   "NFmiPressProduct::dRelativeDataTime"
+  ],
+  "relativeplacealternating": [
+   "NFmiParamRect::dPlaceMoveAlternating"
+  ],
+  "relativesymbolsize": [
+   "NFmiPressParam::dAlternatingSizeFactor"
+  ],
+  "relativetime": [
+   "NFmiPressTimeDescription::dGivenRelHours"
+  ],
+  "relhour": [
+   "NFmiPressTimeDescription::dRelHour"
+  ],
+  "relhours": [
+   "NFmiPressTimeDescription::dGivenRelHours"
+  ],
+  "relplace": [
+   "NFmiParamRect::dRelPlace",
+   "NFmiPressScaling::dRelSymbolSize"
+  ],
+  "reunus": [
+   "NFmiPressProduct::dMargin"
+  ],
+  "rgbcolor": [
+   "NFmiPressDescription::dRGBColor"
+  ],
+  "rgbmapping": [
+   "NFmiTextParamRect::dRGBMapping"
+  ],
+  "rgbmuunnos": [
+   "NFmiTextParamRect::dRGBMapping"
+  ],
+  "rgbväri": [
+   "NFmiPressDescription::dRGBColor"
+  ],
+  "rightmargin": [
+   "NFmiPressText::dRightMargin"
+  ],
+  "rivinväli": [
+   "NFmiPressText::dLF"
+  ],
+  "rivinvälikerroin": [
+   "NFmiPressText::dLFFactor"
+  ],
+  "riviväli": [
+   "NFmiPressText::dLF"
+  ],
+  "rivivälikerroin": [
+   "NFmiPressText::dLFFactor"
+  ],
+  "rotate": [
+   "NFmiParamRect::dRotatingAngle",
+   "NFmiPressScaling::dRotate"
+  ],
+  "rotatefirst": [
+   "NFmiPressImage::dRotateFirst"
+  ],
+  "rotatingparam": [
+   "NFmiRotatingParamRect::dSecondPar"
+  ],
+  "rotatingparameter": [
+   "NFmiRotatingParamRect::dSecondPar"
+  ],
+  "rotation": [
+   "NFmiPressScaling::dRotate"
+  ],
+  "rotationfirst": [
+   "NFmiPressImage::dRotateFirst"
+  ],
+  "rounding": [
+   "NFmiParamRect::dRounding"
+  ],
+  "sallipuuttuvia": [
+   "NFmiParamRect::dAllowMissing"
+  ],
+  "satunnaiskäsittely": [
+   "NFmiParamRect::dRandomModifying"
+  ],
+  "satunnaisväli": [
+   "NFmiParamRect::dRandomInterval"
+  ],
+  "scale": [
+   "NFmiPressImage::dImageSizeFactor",
+   "NFmiPressProduct::dProductSizeFactor",
+   "NFmiPsSymbol::dPsRelSize",
+   "NFmiSymbolParamRect::dRelSize"
+  ],
+  "scaledsymbol": [
+   "NFmiSymbolParamRect::dScaleMapping"
+  ],
+  "scalingparameter": [
+   "NFmiScalingParamRect::dSecondPar"
+  ],
+  "secondparameter": [
+   "NFmi2SymbolParamRect::dSecondPar"
+  ],
+  "secondproductnametimeformat": [
+   "NFmiPressProduct::dSecondProductNameTimeFormat"
+  ],
+  "segmentinsiirto": [
+   "NFmiPressDescription::dSegmentMove"
+  ],
+  "segmentmove": [
+   "NFmiPressDescription::dSegmentMove"
+  ],
+  "shear": [
+   "NFmiPressImage::dImageShear"
+  ],
+  "shortminus": [
+   "NFmiPressDescription::dShortNumberMinus"
+  ],
+  "siirrot": [
+   "NFmiPressParam::dParamStepSize",
+   "NFmiPressSameSymbols::dPlaceStepSize"
+  ],
+  "siirtolukumäärä": [
+   "NFmiPressParam::dParamSubViews",
+   "NFmiPressSameSymbols::dPlaceSubViews"
+  ],
+  "sijoitusalue": [
+   "NFmiPressImage::dImagePlottingView",
+   "NFmiPressProduct::dPlottingView"
+  ],
+  "sijoitusjarajaus": [
+   "NFmiPressImage::dImagePlottingAndClipping"
+  ],
+  "sisennys": [
+   "NFmiPressText::dIndent"
+  ],
+  "size": [
+   "NFmiPressScaling::dSymbolSize",
+   "NFmiPressText::dSymbolSize",
+   "NFmiSymbolGroup::dGroupSize",
+   "NFmiTextParamRect::dParamSize"
+  ],
+  "sizefactor": [
+   "NFmiPressImage::dImageSizeFactor",
+   "NFmiPressProduct::dProductSizeFactor",
+   "NFmiPsSymbol::dPsRelSize",
+   "NFmiSymbolParamRect::dRelSize"
+  ],
+  "skaalaavaparametri": [
+   "NFmiScalingParamRect::dSecondPar"
+  ],
+  "skaalamuunnos": [
+   "NFmiSymbolParamRect::dScaleMapping"
+  ],
+  "staticday": [
+   "NFmiPressTimeDescription::dRelDay"
+  ],
+  "station": [
+   "NFmiPressManager::dManStation",
+   "NFmiPressParam::dStation"
+  ],
+  "stationandfilenames": [
+   "NFmiPressManager::dManStationAndImages"
+  ],
+  "stationandimages": [
+   "NFmiPressManager::dManStationAndImages"
+  ],
+  "stationdefarea": [
+   "NFmiPressParam::dStationDefArea"
+  ],
+  "stationlist": [
+   "NFmiPressScaling::dEnd"
+  ],
+  "stationlonlat": [
+   "NFmiPressParam::dStation"
+  ],
+  "stationlonlatnewnaming": [
+   "NFmiPressParam::dStationNameReplace"
+  ],
+  "stationlonlatonmap": [
+   "NFmiPressParam::dStationLonLatOnMap"
+  ],
+  "stationmove": [
+   "NFmiPressParam::dStationRelocation"
+  ],
+  "stationnameonmap": [
+   "NFmiPressParam::dStationNameOnMap"
+  ],
+  "stationnamesafterparams": [
+   "NFmiPressParam::dStationNamesAfterParams"
+  ],
+  "stationnewnaming": [
+   "NFmiPressManager::dManStationNewName",
+   "NFmiPressParam::dStationNameReplace"
+  ],
+  "stationplacematrixonmap": [
+   "NFmiPressParam::dStationPlaceMatrixOnMap"
+  ],
+  "stationplaceonmap": [
+   "NFmiPressParam::dStationPlaceOnMap"
+  ],
+  "stationplotarea": [
+   "NFmiPressParam::dStationPlotArea"
+  ],
+  "stationrelocation": [
+   "NFmiPressParam::dStationRelocation"
+  ],
+  "stationsfromdata": [
+   "NFmiPressParam::dStationsFromData"
+  ],
+  "stationtable": [
+   "NFmiPressParam::dStationTable"
+  ],
+  "stationtableactive": [
+   "NFmiParamRect::dStationTableActive"
+  ],
+  "stepsize": [
+   "NFmiPressSameSymbols::dPlaceStepSize"
+  ],
+  "stopnumbering": [
+   "NFmiPressManager::dManDeleteNumberAddingToName"
+  ],
+  "storagequeue": [
+   "NFmiParamRect::dStorageQueue"
+  ],
+  "subviews": [
+   "NFmiPressProduct::dSubViews",
+   "NFmiPressSameSymbols::dPlaceSubViews"
+  ],
+  "suhteellinenpaikka": [
+   "NFmiParamRect::dPlaceMove",
+   "NFmiPressImage::dImagePlaceMove",
+   "NFmiPressScaling::dPsPlaceMove"
+  ],
+  "suhteellinensymbolikoko": [
+   "NFmiPressParam::dAlternatingSizeFactor"
+  ],
+  "suhteellinentunti": [
+   "NFmiPressManager::dManRelativeHours",
+   "NFmiPressTimeDescription::dRelHour"
+  ],
+  "suhteellinentuntidatasta": [
+   "NFmiPressParam::dRelativeDataTime",
+   "NFmiPressProduct::dRelativeDataTime"
+  ],
+  "suhteellisettunnit": [
+   "NFmiPressTimeDescription::dGivenRelHours"
+  ],
+  "suhtpaikka": [
+   "NFmiParamRect::dPlaceMove",
+   "NFmiPressImage::dImagePlaceMove",
+   "NFmiPressScaling::dPsPlaceMove"
+  ],
+  "suhtpaikkavuorotellen": [
+   "NFmiParamRect::dPlaceMoveAlternating"
+  ],
+  "suhtsymbolikoko": [
+   "NFmiPressParam::dAlternatingSizeFactor"
+  ],
+  "suljeloki": [
+   "NFmiPressManager::dManCloseLog"
+  ],
+  "sulkuihin": [
+   "NFmiTextParamRect::dParenthesis"
+  ],
+  "sum": [
+   "NFmiParamRect::dSum"
+  ],
+  "summa": [
+   "NFmiParamRect::dSum"
+  ],
+  "summerwinterchoice": [
+   "NFmiPressImage::dSummerWinterChoise"
+  ],
+  "summerwinterchoicefocusing": [
+   "NFmiPressImage::dSummerWinterImageFile"
+  ],
+  "summerwinterfile": [
+   "NFmiPressImage::dSummerWinterImageFile"
+  ],
+  "sunrise": [
+   "NFmiSunTimeParamRect::dSunRise"
+  ],
+  "sunset": [
+   "NFmiSunTimeParamRect::dSunSet"
+  ],
+  "suomenaikavyöhyke": [
+   "NFmiTimeParamRect::dFinnishTimezone"
+  ],
+  "supplementformissing": [
+   "NFmiParamRect::dSupplementForMissing"
+  ],
+  "symboldirectory": [
+   "NFmiSymbolParamRect::dSymbolDirectory"
+  ],
+  "symbolienuudelleenskaalaus": [
+   "NFmiPressDescription::dSymbolSizeFactor"
+  ],
+  "symbolikansio": [
+   "NFmiPressDescription::dDescSymbolSet"
+  ],
+  "symbolisetti": [
+   "NFmiPressDescription::dDescSymbolSet"
+  ],
+  "symbolitaulu": [
+   "NFmiSymbolParamRect::dSymbolDirectory"
+  ],
+  "symbolset": [
+   "NFmiPressDescription::dDescSymbolSet",
+   "NFmiPsSymbol::dSymbolDir",
+   "NFmiSymbolParamRect::dSymbolDirectory"
+  ],
+  "tasaus": [
+   "NFmiPressText::dDescTextAlignment"
+  ],
+  "tasavälijasäätö": [
+   "NFmiParamRect::dEquiDistanceJust"
+  ],
+  "tasavälirajoitus": [
+   "NFmiParamRect::dEquiDistanceMarking"
+  ],
+  "teeelementitsegmenttienjälkeen": [
+   "NFmiPressProduct::dMakeElementsAfterSegments"
+  ],
+  "teelopussa": [
+   "NFmiPressScaling::dMakeAsLast"
+  ],
+  "teesegmenttienjälkeen": [
+   "NFmiPressScaling::dMakeAsLast"
+  ],
+  "teetuote": [
+   "NFmiPressManager::dManWritePs"
+  ],
+  "teksti": [
+   "NFmiPressText::dTextString"
+  ],
+  "tekstikohdistus": [
+   "NFmiPressDescription::dDescTextAlignment",
+   "NFmiTextParamRect::dAlignment"
+  ],
+  "tekstikoko": [
+   "NFmiPressDescription::dDescTextSize",
+   "NFmiPressText::dSymbolSize",
+   "NFmiTextParamRect::dParamSize"
+  ],
+  "tekstimuunnos": [
+   "NFmiTextParamRect::dTextMapping"
+  ],
+  "tempnotmean": [
+   "NFmiParamRect::dTempNotMean"
+  ],
+  "text": [
+   "NFmiPressText::dTextString"
+  ],
+  "textalignment": [
+   "NFmiPressDescription::dDescTextAlignment",
+   "NFmiTextParamRect::dAlignment"
+  ],
+  "textmapping": [
+   "NFmiTextParamRect::dTextMapping"
+  ],
+  "textsize": [
+   "NFmiPressDescription::dDescTextSize",
+   "NFmiPressText::dSymbolSize",
+   "NFmiTextParamRect::dParamSize"
+  ],
+  "tiedosto": [
+   "NFmiPressImage::dImageFile",
+   "NFmiPressText::dFile",
+   "NFmiPsSymbol::dConstantSymbol"
+  ],
+  "tiedostoaikaleimalla": [
+   "NFmiPressImage::dImageFileWithTimeStamp"
+  ],
+  "timeplace": [
+   "NFmiPressParam::dTimePlace"
+  ],
+  "timeplacemoving": [
+   "NFmiPressParam::dTimePlaceRelative"
+  ],
+  "timeplacerelative": [
+   "NFmiPressParam::dTimePlaceRelative"
+  ],
+  "timeseries": [
+   "NFmiPressParam::dTimeTableRelative"
+  ],
+  "timeseriesactive": [
+   "NFmiPressTimeDescription::dTimeTableActive"
+  ],
+  "timestamp": [
+   "NFmiPressProduct::dProductWithTimeStamp",
+   "NFmiPressScaling::dFileTimestamp",
+   "NFmiPressText::dFileTimestamp"
+  ],
+  "timestampformat": [
+   "NFmiPressProduct::dTimeStampFormat"
+  ],
+  "timetable": [
+   "NFmiPressParam::dTimeTable"
+  ],
+  "timetableactive": [
+   "NFmiPressTimeDescription::dTimeTableActive"
+  ],
+  "timetablerelative": [
+   "NFmiPressParam::dTimeTableRelative"
+  ],
+  "todennäköisyys": [
+   "NFmiParamRect::dProbability"
+  ],
+  "toinenparametri": [
+   "NFmi2SymbolParamRect::dSecondPar"
+  ],
+  "toinentuotenimiaikaformaatti": [
+   "NFmiPressProduct::dSecondProductNameTimeFormat"
+  ],
+  "topmargin": [
+   "NFmiPressText::dTopMargin"
+  ],
+  "truelat": [
+   "NFmiPressArea::dTrueLat"
+  ],
+  "truelatitude": [
+   "NFmiPressArea::dTrueLat"
+  ],
+  "tulosmuoto": [
+   "NFmiPressProduct::dOutputMode"
+  ],
+  "tulostakerran": [
+   "NFmiPressScaling::dPrintOnce"
+  ],
+  "tulostus": [
+   "NFmiPressProduct::dOutDir"
+  ],
+  "tulostusmuoto": [
+   "NFmiPressManager::dManOutputMode",
+   "NFmiPressProduct::dOutputMode"
+  ],
+  "tuntejadatasta": [
+   "NFmiPressParam::dRelativeDataTime"
+  ],
+  "tunti": [
+   "NFmiPressTimeDescription::dHour"
+  ],
+  "tuntiaskel": [
+   "NFmiPressTimeDescription::dHourStep"
+  ],
+  "tuntiero": [
+   "NFmiPressComputerTimeText::dTimeTextHours"
+  ],
+  "tuntimuutos": [
+   "NFmiPressManager::dManAddHours"
+  ],
+  "tuote": [
+   "NFmiPressProduct::dProduct"
+  ],
+  "tuoteaikaleimalla": [
+   "NFmiPressProduct::dProductWithTimeStamp"
+  ],
+  "tuotedatanaikaleimalla": [
+   "NFmiPressProduct::dProductWithDataTimeStamp"
+  ],
+  "tuotelehtiaikaleimalla": [
+   "NFmiPressProduct::dProductWithPressTimeStamp"
+  ],
+  "tuotenimi": [
+   "NFmiPressManager::dManProduct",
+   "NFmiPressProduct::dProduct"
+  ],
+  "tuotenimiaikaformaatti": [
+   "NFmiPressProduct::dProductNameTimeFormat"
+  ],
+  "tuotenimiformaatti": [
+   "NFmiPressManager::dManProductFormat",
+   "NFmiPressProduct::dProductNameFormat"
+  ],
+  "tuoteniminumerointi": [
+   "NFmiPressManager::dManNumberAddingToName",
+   "NFmiPressProduct::dNumberAddingToName"
+  ],
+  "tuoteniminumerointipois": [
+   "NFmiPressManager::dManDeleteNumberAddingToName"
+  ],
+  "tuottaja": [
+   "NFmiPressDescription::dProducer"
+  ],
+  "tässäpääkartta": [
+   "NFmiPressParam::dMainArea"
+  ],
+  "täydennäpuuttuvat": [
+   "NFmiParamRect::dSupplementForMissing"
+  ],
+  "täytäalaviivalla": [
+   "NFmiTextParamRect::dFillWithUnderscore"
+  ],
+  "uppercase": [
+   "NFmiPressText::dUpperCase",
+   "NFmiTextParamRect::dPRUpperCase"
+  ],
+  "usebackuppreviousday": [
+   "NFmiPressDescription::dUseBackupPreviousDay"
+  ],
+  "usebackuptime": [
+   "NFmiParamRect::dUseBackupTime"
+  ],
+  "usedatastarttime": [
+   "NFmiPressParam::dDataTime",
+   "NFmiPressProduct::dDataTime"
+  ],
+  "usefromstorage": [
+   "NFmiParamRect::dUseFromStorage"
+  ],
+  "usefromstorageconditionally": [
+   "NFmiParamRect::dUseFromStorageCond"
+  ],
+  "usefromstorageinfrontof": [
+   "NFmiParamRect::dUseFromStorageInFrontOf"
+  ],
+  "usegridasstationpoints": [
+   "NFmiPressParam::dStationsFromData"
+  ],
+  "usegridasstationpointscropping": [
+   "NFmiPressParam::dStationsFromDataCropping"
+  ],
+  "usestationslocaltime": [
+   "NFmiPressParam::dStationsLocalTime"
+  ],
+  "utcoutput": [
+   "NFmiPressTimeDescription::dWriteTimeAsUtc"
+  ],
+  "utctulostus": [
+   "NFmiPressTimeDescription::dWriteTimeAsUtc"
+  ],
+  "utcwriting": [
+   "NFmiPressTimeDescription::dWriteTimeAsUtc"
+  ],
+  "uusikuva": [
+   "NFmiPressImage::dNewImage"
+  ],
+  "uusindata": [
+   "NFmiPressProduct::dNewestDataFile"
+  ],
+  "uusinimi": [
+   "NFmiPressImage::dNewImageName"
+  ],
+  "uusisuht": [
+   "NFmiPressImage::dNewImageRel"
+  ],
+  "uusisuhtaikaleimalla": [
+   "NFmiPressImage::dNewImageRelWithTimeStamp"
+  ],
+  "uusisuhteellisena": [
+   "NFmiPressImage::dNewImageRel"
+  ],
+  "uusisuhteellisenaaikaleimalla": [
+   "NFmiPressImage::dNewImageRelWithTimeStamp"
+  ],
+  "uusitiedosto": [
+   "NFmiPressImage::dNewImageName"
+  ],
+  "uusitiedostosiirtyen": [
+   "NFmiPressImage::dNewImageRel"
+  ],
+  "vainedellisenkuvanpuuttuessa": [
+   "NFmiPressDescription::dMissingPrecedingImage"
+  ],
+  "vaintäydennys": [
+   "NFmiPressParam::dSupplement"
+  ],
+  "valuefactor": [
+   "NFmiParamRect::dValueFactor"
+  ],
+  "varaasema": [
+   "NFmiPressParam::dBackupStation"
+  ],
+  "varastostojono": [
+   "NFmiParamRect::dStorageQueue"
+  ],
+  "vasenraja": [
+   "NFmiPressText::dLeftMargin"
+  ],
+  "versio": [
+   "NFmiPressDescription::dVersion"
+  ],
+  "version": [
+   "NFmiPressDescription::dVersion"
+  ],
+  "verticallongitude": [
+   "NFmiRotatingParamRect::dVerticalLong"
+  ],
+  "vuosidata": [
+   "NFmiPressProduct::dYearDataFile"
+  ],
+  "vuosijakso": [
+   "NFmiParamRect::dYearPeriod"
+  ],
+  "väli": [
+   "NFmiPressProduct::dGap"
+  ],
+  "vältäorpojatavuja": [
+   "NFmiPressDescription::dAvoidOrphanSyllables"
+  ],
+  "vältäorpotavuja": [
+   "NFmiPressDescription::dAvoidOrphanSyllables"
+  ],
+  "väri": [
+   "NFmiPressDescription::dColor"
+  ],
+  "värimuunnos": [
+   "NFmiTextParamRect::dCMYKMapping"
+  ],
+  "weightedmean": [
+   "NFmiParamRect::dWeightedMean"
+  ],
+  "widthfactor": [
+   "NFmiPressText::dWidthFactor",
+   "NFmiTextParamRect::dWidthFactor"
+  ],
+  "widthscale": [
+   "NFmiScalingParamRect::dWidthScale"
+  ],
+  "windchill": [
+   "NFmiParamRect::dWindCill"
+  ],
+  "worldcorners": [
+   "NFmiPressArea::dWorldXYCorners"
+  ],
+  "xykulmat": [
+   "NFmiPressArea::dXYCorners"
+  ],
+  "yeardata": [
+   "NFmiPressProduct::dYearDataFile"
+  ],
+  "yeardatafile": [
+   "NFmiPressProduct::dYearDataFile"
+  ],
+  "yearperiod": [
+   "NFmiParamRect::dYearPeriod"
+  ],
+  "yläraja": [
+   "NFmiPressText::dTopMargin"
+  ],
+  "yösymbolitmukaan": [
+   "NFmiSymbolParamRect::dIncludeNightSymbols"
+  ],
+  "zerowithminus": [
+   "NFmiNumberParamRect::dZeroMinus"
+  ],
+  "ääriarvot": [
+   "NFmiParamRect::dExtremePlotting"
+  ]
+ },
+ "comment": "Generated by make_aliases.py from the ConvertDefText functions; do not edit."
+}

@@ -50,6 +50,17 @@ Log filename.
 .TP
 .BI \-s " dayshift"
 Shift the reference day by the given number of days.
+.TP
+.BI \-J " outdir"
+Convert the definition to a Dali press product instead of writing
+PostScript: writes
+.IR outdir / product .json,
+.IR product .report.md
+(keywords not converted yet) and
+.IR product .assets.txt.
+The querydata of the product must be available. The mapping tables are read from
+.B press::converterpath
+(default /usr/share/smartmet/press/converter).
 .SH EXAMPLES
 Generate a product using a configuration file:
 .PP

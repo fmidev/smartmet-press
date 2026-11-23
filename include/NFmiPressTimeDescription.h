@@ -78,6 +78,8 @@ struct FmiPressSeasons
 //! Undocumented
 class NFmiPressTimeDescription : public NFmiPressDescription
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiPressTimeDescription() override;
 

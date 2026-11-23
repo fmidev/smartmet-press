@@ -116,6 +116,8 @@ const unsigned short kMaxNumOfTableElements = 25;
 //! Undocumented
 class NFmiPressParam : public NFmiPressTimeDescription
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiPressParam() override;
 

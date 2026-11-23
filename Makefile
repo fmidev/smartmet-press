@@ -1,6 +1,8 @@
 MODULE = press
 SPEC = smartmet-press
 
+REQUIRES = jsoncpp
+
 include $(shell echo $${PREFIX-/usr})/share/smartmet/devel/makefile.inc
 
 # Default compiler flags
@@ -12,6 +14,7 @@ INCLUDES += \
 	-I$(includedir)/smartmet/newbase
 
 LIBS += $(PREFIX_LDFLAGS) \
+	$(REQUIRED_LIBS) \
 	-lsmartmet-newbase \
 	-lsmartmet-macgyver \
 	-lboost_iostreams \
@@ -79,9 +82,11 @@ install:
 	  $(INSTALL_DATA) $$page $(mandir)/man1/$$base; \
 	  gzip -nf $(mandir)/man1/$$base; \
 	done
+	mkdir -p $(datadir)/smartmet/press/converter
+	$(INSTALL_DATA) data/converter/producers.json data/converter/aliases.json $(datadir)/smartmet/press/converter/
 
-test:
-	cd test && make test
+test: all
+	cd test && $(MAKE) test
 
 objdir:
 	@mkdir -p $(objdir)

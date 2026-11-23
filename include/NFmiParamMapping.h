@@ -33,6 +33,8 @@ struct NFmiMappingInterval
 //! Undocumented
 class NFmiParamMapping : public NFmiSize
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiParamMapping() override;
   NFmiParamMapping();

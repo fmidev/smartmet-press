@@ -32,6 +32,8 @@ enum NFmiPsSymbolObjects
 //! Undocumented
 class NFmiPsSymbol : public NFmiPressScaling
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiPsSymbol() override;
   NFmiPsSymbol();

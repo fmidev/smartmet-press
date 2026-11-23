@@ -40,6 +40,8 @@ enum NFmiPressSameSymbolsObjects
 //! Undocumented
 class NFmiPressSameSymbols : public NFmiPressDescription
 {
+  friend class NFmiDaliWriter;  // qdpress -J converter reads the parsed object
+
  public:
   ~NFmiPressSameSymbols() override;
 
