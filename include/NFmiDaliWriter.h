@@ -12,6 +12,8 @@
 
 #pragma once
 
+#include "DaliText.h"
+
 #include <json/json.h>
 #include <cstddef>
 #include <map>
@@ -20,6 +22,13 @@
 #include <vector>
 
 class NFmiPressProduct;
+class NFmiPressScaling;
+class NFmiPressText;
+class NFmiPressImage;
+class NFmiPsSymbol;
+class NFmiRectScale;
+class NFmiPoint;
+class NFmiMetTime;
 
 // ----------------------------------------------------------------------
 /*!
@@ -68,8 +77,11 @@ class DaliProducerTable
   std::string Find(const std::string& theDirectory) const;
   // The producer, or "unmapped:<relative directory>"
   std::string Producer(const std::string& theDirectory) const;
+  // The prefixes as written in the table
+  const std::vector<std::string>& Prefixes() const { return itsOriginalPrefixes; }
 
  private:
+  std::vector<std::string> itsOriginalPrefixes;
   std::vector<std::string> itsPrefixes;
   std::map<std::string, std::string> itsProducers;
 };
@@ -148,7 +160,28 @@ class NFmiDaliWriter
   // data/converter next to the executable, else /usr/share/smartmet/press/converter
   static std::string DefaultDataDir();
 
+  // Enum names (without the class) of the keywords converted per object kind (text, timetext,
+  // subimage, fixedsymbol)
+  static const std::map<std::string, std::set<std::string>>& HandledKeywords();
+
  private:
+  // A converted child layer needs the group origin (rounded as written) and a name
+  struct Group
+  {
+    double x = 0;  // page coordinates of the group origin
+    double y = 0;
+    std::string qid;
+    std::size_t start = 0;  // the object's source range in the .pss (0, 0: unknown)
+    std::size_t end = 0;
+  };
+
+  // The time a segment time text shows (the segment time of the time step)
+  struct StepTime
+  {
+    const NFmiMetTime* time = nullptr;
+    std::string producer;  // the segment's data
+  };
+
   struct Block
   {
     std::size_t event = 0;  // index in the product's block events
@@ -160,10 +193,19 @@ class NFmiDaliWriter
     std::string qid;
     std::string keyword;  // as written
     const void* object = nullptr;
-    std::size_t extraObjects = 0;  // objects created besides the block's own (NewFileMoving)
+    std::vector<const void*> extras;  // objects created besides the block's own (NewFileMoving)
     double x = 0;
     double y = 0;
-    std::string note;
+    std::vector<std::string> notes;
+    Json::Value layers{Json::arrayValue};  // the converted contents of the group
+  };
+
+  // Keywords in [start, end) whose Class::dEnum values have one of the enum names are handled
+  struct HandledRange
+  {
+    std::size_t start = 0;
+    std::size_t end = 0;
+    const std::set<std::string>* names = nullptr;
   };
 
   struct Finding
@@ -179,6 +221,41 @@ class NFmiDaliWriter
   void MakeBlocks();
   void Place(Block& theBlock) const;
   void ScanKeywords();
+
+  // Object conversion (NFmiDaliWriterObjects.cpp)
+  void Convert(Block& theBlock);
+  void ConvertSegment(Block& theBlock);
+  void AddObject(Block& theBlock,
+                 const Group& theGroup,
+                 NFmiPressScaling* theObject,
+                 const NFmiRectScale& theScale,
+                 const NFmiPoint& thePlace,
+                 const StepTime* theStepTime);
+  void AddText(Block& theBlock,
+               const Group& theGroup,
+               NFmiPressText* theText,
+               const NFmiRectScale& theScale,
+               const NFmiPoint& thePlace,
+               const StepTime* theStepTime);
+  void AddImage(Block& theBlock,
+                const Group& theGroup,
+                NFmiPressImage* theImage,
+                const NFmiRectScale& theScale);
+  void AddSymbol(Block& theBlock,
+                 const Group& theGroup,
+                 NFmiPsSymbol* theSymbol,
+                 const NFmiRectScale& theScale,
+                 const NFmiPoint& thePlace);
+  void AddBackground(Block& theBlock, const Group& theGroup, std::size_t theIndex);
+  Json::Value FontAttributes(Block& theBlock, NFmiPressText* theText, double theSize) const;
+  std::string EpsSymbol(const std::string& theFile, std::string& theKind) const;
+  bool EpsBoundingBox(std::string& theFile, double theBox[4]) const;
+  std::string BlockValue(const Block& theBlock,
+                         std::size_t theStart,
+                         std::size_t theEnd,
+                         const std::set<std::string>& theNames) const;
+  void DayAndHour(const NFmiMetTime& theTime, int& theDay, int& theHour) const;
+  void MarkHandled(std::size_t theStart, std::size_t theEnd, const std::set<std::string>* theNames);
   Json::Value MakeProduct() const;
   std::string MakeReport() const;
   std::string LineText(std::size_t theLine) const;
@@ -199,6 +276,11 @@ class NFmiDaliWriter
   std::string itsPageSource;
   std::vector<Block> itsBlocks;
   std::vector<std::vector<Finding>> itsFindings;  // per block
+  std::vector<DaliKeywordToken> itsTokens;        // keyword tokens of the .pss
+  std::vector<HandledRange> itsHandled;
+  DaliFontTable itsFonts;
+  std::set<std::string> itsAssets;  // asset manifest lines
+  std::size_t itsLayerCount = 0;    // converted layers
   std::vector<std::string> itsDataDirs;
   std::string itsLanguage;
   std::vector<std::string> itsNotes;  // product level report notes

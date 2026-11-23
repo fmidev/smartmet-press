@@ -17,6 +17,14 @@ src, out = sys.argv[1], sys.argv[2]
 alias = {}
 for f in sorted(glob.glob(os.path.join(src, "*.cpp"))):
     txt = open(f, encoding="latin-1").read()
+    # commented out ConvertDefText functions do not count (NFmiExtremePlaceParamRect)
+    # (string aware: the literal "/*" is the comment keyword)
+    txt = re.sub(
+        r'"(?:\\.|[^"\\\n])*"|/\*.*?\*/',
+        lambda m: m.group(0) if m.group(0).startswith('"') else "",
+        txt,
+        flags=re.S,
+    )
     for m in re.finditer(r"int\s+(\w+)::ConvertDefText\s*\([^)]*\)\s*\{", txt):
         cls = m.group(1)
         start = m.end()
@@ -24,12 +32,18 @@ for f in sorted(glob.glob(os.path.join(src, "*.cpp"))):
         body = txt[start:end]
         pending = []
         # an alias belongs to the next return; a new "if" before it discards it
-        for tok in re.finditer(r'NFmiString\("([^"]*)"\)|return\s+(\w+)\s*;|\bif\s*\(', body):
+        # aliases are NFmiString("...") literals or bare literals compared with == "..."
+        # (NFmiLetterParamRect)
+        for tok in re.finditer(
+            r'NFmiString\("([^"]*)"\)|==\s*"([^"]*)"|return\s+(\w+)\s*;|\bif\s*\(', body
+        ):
             if tok.group(1) is not None:
                 pending.append(tok.group(1))
-            elif tok.group(2):
+            elif tok.group(2) is not None:
+                pending.append(tok.group(2))
+            elif tok.group(3):
                 for a in pending:
-                    alias.setdefault(a.lower(), set()).add(cls + "::" + tok.group(2))
+                    alias.setdefault(a.lower(), set()).add(cls + "::" + tok.group(3))
                 pending = []
             else:
                 pending = []

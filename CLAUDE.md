@@ -69,7 +69,7 @@ Reference documentation is in `docs/Qdpress-Reference-Manual.md` and `docs/Synta
 
 ### Dali converter (`-J`)
 
-`qdpress -J <outdir>` converts a parsed product to a Dali press product instead of writing PostScript (`NFmiDaliWriter`, `DaliJson`; friend of the parsed classes). Mapping tables are in `data/converter/`; see `docs/Converter.md`.
+`qdpress -J <outdir>` converts a parsed product to a Dali press product instead of writing PostScript (`NFmiDaliWriter`, objects in `NFmiDaliWriterObjects.cpp`, helpers `DaliJson`, `DaliText`, `DaliTimeFormat`; friend of the parsed classes). Mapping tables are in `data/converter/`; see `docs/Converter.md`.
 
 ### PostScript output
 

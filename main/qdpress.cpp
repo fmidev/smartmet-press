@@ -61,9 +61,14 @@ int convert(NFmiPressProduct& theProduct,
   }
   catch (const exception& e)
   {
-    // The parser reads all querydata: a missing data directory stops the conversion
-    throw runtime_error("Cannot convert " + definition + " (the converter needs the product's " +
-                        "querydata): " + e.what());
+    // The parser reads all querydata: a missing data directory (NFmiPressProduct::ReadData)
+    // stops the conversion
+    const string what = e.what();
+    const bool dataError =
+        (what.rfind("Error: Directory ", 0) == 0 && what.find(" is empty.") != string::npos);
+    throw runtime_error("Cannot convert " + definition +
+                        (dataError ? " (the converter needs the product's querydata)" : "") + ": " +
+                        what);
   }
 
   NFmiDaliWriter writer(theProduct, name, definition, NFmiDaliWriter::DefaultDataDir());

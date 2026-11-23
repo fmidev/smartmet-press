@@ -104,11 +104,16 @@ def main():
     out.append("Products: %d, converted: %d, failed: %d.\n" % (len(products), len(rows), len(failed)))
     out.append("Unsupported = keyword occurrences the converter does not handle yet (see each "
                "`<product>.report.md`).\n")
-    out.append("| Product | Objects | Unsupported | Distinct | Unmapped producers | Objects not created |")
-    out.append("|---|---|---|---|---|---|")
+    out.append("Totals: %d top level objects, %d converted layers, %d unsupported keyword occurrences.\n"
+               % (sum(s["objects"] for s in rows), sum(s.get("layers", 0) for s in rows),
+                  sum(s["unsupported"] for s in rows)))
+    out.append("| Product | Objects | Layers | Unsupported | Distinct | Unmapped producers | "
+               "Objects not created |")
+    out.append("|---|---|---|---|---|---|---|")
     for s in rows:
-        out.append("| %s | %d | %d | %d | %d | %d |" % (s["product"], s["objects"], s["unsupported"],
-                                                       s["distinct"], s["unmapped"], s["unknown_objects"]))
+        out.append("| %s | %d | %d | %d | %d | %d | %d |" % (
+            s["product"], s["objects"], s.get("layers", 0), s["unsupported"], s["distinct"],
+            s["unmapped"], s["unknown_objects"]))
     out.append("")
     out.append("## Failed\n")
     if failed:

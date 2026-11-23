@@ -1,0 +1,1217 @@
+// ======================================================================
+/*!
+ * \file
+ * \brief NFmiDaliWriter: texts, time texts and images (qdpress -J)
+ *
+ * The geometry repeats what the classes compute at write time
+ * (NFmiPressScaling::ScalePlotting, NFmiPressText::WriteString,
+ * NFmiPsWriting::WriteEPSConcat, NFmiPressParam::DoTimeDependent) with the
+ * parsed values, without writing anything.
+ */
+// ======================================================================
+
+#include "NFmiDaliWriter.h"
+
+#include "DaliJson.h"
+#include "DaliText.h"
+#include "DaliTimeFormat.h"
+#include "NFmiPressComputerTimeText.h"
+#include "NFmiPressDataTimeText.h"
+#include "NFmiPressGivenTimeText.h"
+#include "NFmiPressImage.h"
+#include "NFmiPressNameDay.h"
+#include "NFmiPressParam.h"
+#include "NFmiPressProduct.h"
+#include "NFmiPressStationText.h"
+#include "NFmiPressText.h"
+#include "NFmiPressTimeText.h"
+#include "NFmiPsSymbol.h"
+#include "NFmiSettings.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <sstream>
+
+namespace
+{
+// Enum names (without the class) of the keywords the conversion of each object kind handles
+const std::set<std::string> kTextNames = {"dTextObject",
+                                          "dColumnTextObject",
+                                          "dTextString",
+                                          "dSymbolPlace",
+                                          "dPsPlaceMove",
+                                          "dSymbolSize",
+                                          "dDescTextSize",
+                                          "dDescFont",
+                                          "dDescTextAlignment",
+                                          "dColor",
+                                          "dRGBColor",
+                                          "dUpperCase",
+                                          "dLowerCase",
+                                          "dAddInFront",
+                                          "dAddAfter",
+                                          "dParagraphBorders",
+                                          "dParagraphMove",
+                                          "dInParagraph",
+                                          "dLeftMargin",
+                                          "dRightMargin",
+                                          "dTopMargin",
+                                          "dLF",
+                                          "dLFFactor",
+                                          "dNotRightJustification",
+                                          "dFile",
+                                          "dTextDir",
+                                          "dTextPath",
+                                          "dTextLanguage",
+                                          "dLanguage",
+                                          "dSubTextObject",
+                                          "dSubTimeTextObject",
+                                          "dSubComputerTimeTextObject",
+                                          "dCharSpace",
+                                          "dRotate",
+                                          "dPrintOnce",
+                                          "dTimeTableActive"};
+
+const std::set<std::string> kTimeTextNames = []
+{
+  std::set<std::string> names = kTextNames;
+  names.insert({"dTimeTextObject",
+                "dOrigTimeObject",
+                "dComputerTimeTextObject",
+                "dTimeTextFormat",
+                "dRelDay",
+                "dHour",
+                "dTimeTextDays",
+                "dTimeTextHours",
+                "dWriteTimeAsUtc",
+                "dUseOriginTime"});
+  return names;
+}();
+
+const std::set<std::string> kImageNames = {"dSubImage",
+                                           "dImageFile",
+                                           "dImageDir",
+                                           "dImagePath",
+                                           "dImageDefSize",
+                                           "dImagePlottingView",
+                                           "dImagePlaceMove",
+                                           "dImageSizeFactor",
+                                           "dImagePlottingAndClipping",
+                                           "dImageClippingRectangle",
+                                           "dNewImage",
+                                           "dNewImageName",
+                                           "dNewImageRel",
+                                           "dRotate",
+                                           "dRotateFirst",
+                                           "dSymbolPlace"};
+
+const std::set<std::string> kSymbolNames = {"dImageObject",
+                                            "dSymbolDir",
+                                            "dConstantSymbol",
+                                            "dPsRelSize",
+                                            "dSymbolPlace",
+                                            "dPsPlaceMove",
+                                            "dSymbolSize",
+                                            "dRelSymbolSize",
+                                            "dTimeTableActive",
+                                            "dPrintOnce"};
+
+std::vector<void*> ListItems(NFmiVoidPtrList& theList)
+{
+  std::vector<void*> items;
+  NFmiVoidPtrIterator iter(theList);
+  iter.Reset();
+  void* item = iter.Next();
+  while (item != nullptr)
+  {
+    items.push_back(item);
+    item = iter.Next();
+  }
+  return items;
+}
+
+std::string Str(const NFmiString& theString)
+{
+  return static_cast<std::string>(theString);
+}
+
+std::string Language(FmiLanguage theLanguage)
+{
+  switch (theLanguage)
+  {
+    case kFinnish:
+      return "fi";
+    case kSwedish:
+      return "sv";
+    case kEnglish:
+      return "en";
+    case kSpanish:
+      return "es";
+    case kGermany:
+      return "de";
+    case kFrench:
+      return "fr";
+    case kSaame:
+      return "se";
+    case kLatvian:
+      return "lv";
+    default:
+      return "";
+  }
+}
+
+std::string Px(double theValue)
+{
+  return DaliJson::FormatNumber(theValue) + "px";
+}
+
+// The shown text of a literal piece (DaliPostScriptText) with the qdpress case conversion
+std::string PlainText(const std::string& theLatin1, DaliCase theCase)
+{
+  return DaliPostScriptText(theLatin1,
+                            theCase == DaliCase::Upper ? 1 : (theCase == DaliCase::Lower ? -1 : 0));
+}
+
+// A literal piece inside a Dali time format
+std::string FormatText(const std::string& theLatin1, DaliCase theCase)
+{
+  std::string out;
+  for (char c : PlainText(theLatin1, theCase))
+    out += (c == '%' ? std::string("%%") : std::string(1, c));
+  return out;
+}
+
+// Does a Dali time format print a date (then two times must have the same day)
+bool HasDate(const std::string& theFormat)
+{
+  for (std::size_t i = 0; i + 1 < theFormat.size(); i++)
+  {
+    if (theFormat[i] != '%')
+      continue;
+    std::size_t j = i + 1;
+    while (j < theFormat.size() && std::string("-^~#").find(theFormat[j]) != std::string::npos)
+      ++j;
+    if (j < theFormat.size() && std::string("AaBbdmYy").find(theFormat[j]) != std::string::npos)
+      return true;
+    if (j < theFormat.size() && theFormat[j] == '%')
+      i = j;
+  }
+  return false;
+}
+
+bool ReadBoundingBox(const std::string& theFile, double theBox[4])
+{
+  std::ifstream in(theFile, std::ios::in | std::ios::binary);
+  if (!in)
+    return false;
+  std::string line;
+  while (std::getline(in, line))
+  {
+    if (line.rfind("%%BoundingBox:", 0) == 0)
+    {
+      std::istringstream s(line.substr(14));
+      if (s >> theBox[0] >> theBox[1] >> theBox[2] >> theBox[3])
+        return true;  // "(atend)" fails and the search continues
+    }
+  }
+  return false;
+}
+
+// One part of a (time) text: qdpress builds the text as AddInFront + text + AddAfter + sub text
+struct Piece
+{
+  bool time = false;
+  std::string literal;  // ISO-8859-1
+  DaliCase textCase = DaliCase::None;
+  DaliTimeFormat format;
+  std::string code;  // the qdpress format, for the report
+  std::string kind;  // valid, now, origintime
+  int day = 0;
+  int hour = 12;
+  bool utc = false;
+  std::string language;
+
+  // The same time as far as the format of this piece shows it
+  bool SameTime(const Piece& other) const
+  {
+    if (kind != other.kind || utc != other.utc)
+      return false;
+    if (kind != "valid")
+      return true;
+    return hour == other.hour && (day == other.day || !HasDate(format.format));
+  }
+};
+
+}  // namespace
+
+const std::map<std::string, std::set<std::string>>& NFmiDaliWriter::HandledKeywords()
+{
+  static const std::map<std::string, std::set<std::string>> names = {{"text", kTextNames},
+                                                                     {"timetext", kTimeTextNames},
+                                                                     {"subimage", kImageNames},
+                                                                     {"fixedsymbol", kSymbolNames}};
+  return names;
+}
+
+void NFmiDaliWriter::MarkHandled(std::size_t theStart,
+                                 std::size_t theEnd,
+                                 const std::set<std::string>* theNames)
+{
+  HandledRange range;
+  range.start = theStart;
+  range.end = theEnd;
+  range.names = theNames;
+  itsHandled.push_back(range);
+}
+
+void NFmiDaliWriter::DayAndHour(const NFmiMetTime& theTime, int& theDay, int& theHour) const
+{
+  NFmiMetTime now(1);
+  NFmiTime date(theTime.GetYear(), theTime.GetMonth(), theTime.GetDay());
+  NFmiTime today(now.GetYear(), now.GetMonth(), now.GetDay());
+  theDay =
+      static_cast<int>(date.DifferenceInDays(today) - itsProduct.itsEnvironment.GetDayAdvance());
+  theHour = theTime.GetHour();
+}
+
+// The value after '=' of the first keyword in [start, end) with one of the enum names
+std::string NFmiDaliWriter::BlockValue(const Block& /* theBlock */,
+                                       std::size_t theStart,
+                                       std::size_t theEnd,
+                                       const std::set<std::string>& theNames) const
+{
+  for (const auto& tok : itsTokens)
+  {
+    if (tok.offset < theStart || tok.offset >= theEnd || !tok.beforeEqual)
+      continue;
+    const auto* values = itsAliases.Find(tok.token);
+    if (values == nullptr)
+      continue;
+    bool match = false;
+    for (const auto& v : *values)
+      if (theNames.count(v.substr(v.find("::") + 2)) > 0)
+        match = true;
+    if (!match)
+      continue;
+    auto pos = itsText.find('=', tok.offset + tok.token.size());
+    if (pos == std::string::npos)
+      return "";
+    ++pos;
+    while (pos < itsText.size() && (itsText[pos] == ' ' || itsText[pos] == '\t'))
+      ++pos;
+    if (pos < itsText.size() && itsText[pos] == '"')
+    {
+      auto end = itsText.find('"', pos + 1);
+      return itsText.substr(pos + 1, end == std::string::npos ? std::string::npos : end - pos - 1);
+    }
+    auto end = pos;
+    while (end < itsText.size() && std::isspace(static_cast<unsigned char>(itsText[end])) == 0)
+      ++end;
+    return itsText.substr(pos, end - pos);
+  }
+  return "";
+}
+
+// ----------------------------------------------------------------------
+/*!
+ * Dispatch a top level block
+ */
+// ----------------------------------------------------------------------
+
+void NFmiDaliWriter::Convert(Block& theBlock)
+{
+  const auto& kind = theBlock.kind;
+  if (theBlock.object == nullptr && kind != "background")
+    return;
+
+  Group group;
+  group.x = DaliJson::Round(theBlock.x);
+  group.y = DaliJson::Round(theBlock.y);
+  group.qid = theBlock.qid;
+  group.start = theBlock.start;
+  group.end = theBlock.end;
+
+  auto* object = static_cast<NFmiPressScaling*>(const_cast<void*>(theBlock.object));
+
+  if (kind == "text" || kind == "columntext")
+  {
+    AddObject(theBlock, group, object, itsProduct.itsScale, object->itsPlace, nullptr);
+    MarkHandled(theBlock.start, theBlock.end, &kTextNames);
+  }
+  else if (kind == "timetext" || kind == "analysistime" || kind == "computertime")
+  {
+    AddObject(theBlock, group, object, itsProduct.itsScale, object->itsPlace, nullptr);
+    MarkHandled(theBlock.start, theBlock.end, &kTimeTextNames);
+  }
+  else if (kind == "subimage")
+  {
+    AddObject(theBlock, group, object, itsProduct.itsScale, object->itsPlace, nullptr);
+    for (std::size_t i = 0; i < theBlock.extras.size(); i++)
+    {
+      group.qid = theBlock.qid + "_" + std::to_string(i + 2);
+      auto* extra = static_cast<NFmiPressScaling*>(const_cast<void*>(theBlock.extras[i]));
+      AddObject(theBlock, group, extra, itsProduct.itsScale, extra->itsPlace, nullptr);
+    }
+    MarkHandled(theBlock.start, theBlock.end, &kImageNames);
+  }
+  else if (kind == "fixedsymbol")
+  {
+    AddObject(theBlock, group, object, itsProduct.itsScale, object->itsPlace, nullptr);
+    MarkHandled(theBlock.start, theBlock.end, &kSymbolNames);
+  }
+  else if (kind == "background")
+  {
+    std::size_t index = 0;
+    for (const auto& block : itsBlocks)
+    {
+      if (&block == &theBlock)
+        break;
+      if (block.kind == "background")
+        ++index;
+    }
+    AddBackground(theBlock, group, index);
+  }
+  else if (kind == "segment")
+    ConvertSegment(theBlock);
+  else if (kind == "nameday")
+    theBlock.notes.push_back(
+        "#NameDay is not converted: Dali has no name day source (report item of milestone 4)");
+}
+
+// ----------------------------------------------------------------------
+/*!
+ * The time dependent objects of a segment (#Text, #TimeText, #FixedSymbol on the segment
+ * level): drawn once per time step, moved by the table step (DoTimeDependent).
+ */
+// ----------------------------------------------------------------------
+
+void NFmiDaliWriter::ConvertSegment(Block& theBlock)
+{
+  auto* param = static_cast<NFmiPressParam*>(const_cast<void*>(theBlock.object));
+
+  // Source ranges of the segment level objects: a #Parameters group lasts while its own
+  // keywords follow; the sub objects of a text (#SubTimeText) stay in the text
+  struct Sub
+  {
+    std::size_t start;
+    std::size_t end;
+    std::string kind;
+  };
+  std::vector<Sub> subs;
+  bool inGroup = false;
+  bool first = true;
+  auto close = [&subs](std::size_t offset)
+  {
+    if (!subs.empty() && subs.back().end == 0)
+      subs.back().end = offset;
+  };
+  for (const auto& tok : itsTokens)
+  {
+    if (tok.offset < theBlock.start || tok.offset >= theBlock.end || tok.token.front() != '#')
+      continue;
+    if (first)
+    {
+      first = false;  // #Segment itself
+      continue;
+    }
+    if (DaliIsEndMarker(tok.token))
+    {
+      close(tok.offset);
+      continue;
+    }
+    const auto* values = itsAliases.Find(tok.token);
+    if (values == nullptr)
+      continue;
+    auto has = [values](const std::string& theValue)
+    { return std::find(values->begin(), values->end(), theValue) != values->end(); };
+    auto hasClass = [values](const std::string& theClass)
+    {
+      for (const auto& v : *values)
+        if (v.rfind(theClass + "::", 0) == 0)
+          return true;
+      return false;
+    };
+    if (inGroup && hasClass("NFmiSymbolGroup"))
+      continue;
+    if (!subs.empty() && subs.back().end == 0 && hasClass("NFmiPressText") &&
+        !has("NFmiPressParam::dTextObject"))
+      continue;  // #SubText, #SubTimeText, #SubComputerTime inside the text
+    close(tok.offset);
+    inGroup = has("NFmiPressParam::dSymbolGroup");
+    if (inGroup)
+      continue;
+    if (has("NFmiPressParam::dTextObject"))
+      subs.push_back(Sub{tok.offset, 0, "text"});
+    else if (has("NFmiPressParam::dTimeTextObject"))
+      subs.push_back(Sub{tok.offset, 0, "timetext"});
+    else if (has("NFmiPressParam::dImageObject"))
+      subs.push_back(Sub{tok.offset, 0, "fixedsymbol"});
+    else if (has("NFmiPressParam::dSegmentNameDay"))
+      subs.push_back(Sub{tok.offset, 0, "nameday"});
+  }
+  close(theBlock.end);
+
+  auto objects = ListItems(param->itsTimeDepObjects);
+  if (objects.empty())
+    return;
+  if (subs.size() != objects.size())
+  {
+    theBlock.notes.push_back("Found " + std::to_string(subs.size()) +
+                             " segment level text/time text/symbol definitions for " +
+                             std::to_string(objects.size()) +
+                             " parsed objects: their keywords are not marked handled");
+    subs.clear();
+  }
+  for (const auto& sub : subs)
+  {
+    if (sub.kind == "text")
+      MarkHandled(sub.start, sub.end, &kTextNames);
+    else if (sub.kind == "timetext")
+      MarkHandled(sub.start, sub.end, &kTimeTextNames);
+    else if (sub.kind == "fixedsymbol")
+      MarkHandled(sub.start, sub.end, &kSymbolNames);
+  }
+
+  // Time steps as in NFmiPressParam::WritePS
+  const int steps = std::max<int>(1, static_cast<int>(param->itsNumberOfSteps));
+  std::vector<NFmiPoint> offsets(objects.size(), NFmiPoint(0, 0));
+  NFmiMetTime time = param->itsFirstPlotTime;
+  std::map<std::string, int> counters;
+  std::vector<std::string> names;
+  for (std::size_t i = 0; i < objects.size(); i++)
+  {
+    auto* object = static_cast<NFmiPressScaling*>(objects[i]);
+    std::string name = "text";
+    if (dynamic_cast<NFmiPressTimeText*>(object) != nullptr)
+      name = "timetext";
+    else if (dynamic_cast<NFmiPsSymbol*>(object) != nullptr)
+      name = "fixedsymbol";
+    else if (dynamic_cast<NFmiPressNameDay*>(object) != nullptr)
+      name = "nameday";
+    names.push_back(name + "_" + std::to_string(++counters[name]));
+  }
+
+  StepTime stepTime;
+  stepTime.time = &time;
+  stepTime.producer = itsDataDirs.empty() ? "" : itsProducers.Producer(itsDataDirs.front());
+  if (param->itsDataName.IsValue())
+    stepTime.producer = itsProducers.Producer(Str(param->itsDataName));
+
+  for (int step = 1; step <= steps; step++)
+  {
+    const int index = std::min<int>(step, kMaxNumOfTableElements - 1);
+    for (std::size_t i = 0; i < objects.size(); i++)
+    {
+      auto* object = static_cast<NFmiPressScaling*>(objects[i]);
+      if (object->ActiveTimeIndex(step) && (step == 1 || !object->GetPrintOnce()))
+      {
+        Group group;
+        group.x = DaliJson::Round(theBlock.x);
+        group.y = DaliJson::Round(theBlock.y);
+        group.qid = theBlock.qid + "_" + names[i] + (steps > 1 ? "_" + std::to_string(step) : "");
+        if (i < subs.size())
+        {
+          group.start = subs[i].start;
+          group.end = subs[i].end;
+        }
+        NFmiPoint place = object->itsPlace + offsets[i];
+        AddObject(theBlock, group, object, param->itsScale, place, &stepTime);
+      }
+      offsets[i] += param->itsUnscaledSteps[index];
+    }
+    if (!param->fIsLevelLoop)
+      time.ChangeByHours(param->fIsPureRegTimeLoop ? param->itsHourStep
+                                                   : param->itsTimeSteps[index]);
+  }
+}
+
+// ----------------------------------------------------------------------
+/*!
+ * One placed object
+ */
+// ----------------------------------------------------------------------
+
+void NFmiDaliWriter::AddObject(Block& theBlock,
+                               const Group& theGroup,
+                               NFmiPressScaling* theObject,
+                               const NFmiRectScale& theScale,
+                               const NFmiPoint& thePlace,
+                               const StepTime* theStepTime)
+{
+  if (auto* image = dynamic_cast<NFmiPressImage*>(theObject))
+    AddImage(theBlock, theGroup, image, theScale);
+  else if (auto* symbol = dynamic_cast<NFmiPsSymbol*>(theObject))
+    AddSymbol(theBlock, theGroup, symbol, theScale, thePlace);
+  else if (dynamic_cast<NFmiPressNameDay*>(theObject) != nullptr)
+    theBlock.notes.push_back(theGroup.qid +
+                             ": #NameDay is not converted (Dali has no name day source)");
+  else if (dynamic_cast<NFmiPressStationText*>(theObject) != nullptr)
+    theBlock.notes.push_back(theGroup.qid + ": station texts are converted with the tables");
+  else if (auto* text = dynamic_cast<NFmiPressText*>(theObject))
+    AddText(theBlock, theGroup, text, theScale, thePlace, theStepTime);
+  else
+    theBlock.notes.push_back(theGroup.qid + ": unknown object type, not converted");
+}
+
+Json::Value NFmiDaliWriter::FontAttributes(Block& theBlock,
+                                           NFmiPressText* theText,
+                                           double theSize) const
+{
+  Json::Value attributes(Json::objectValue);
+  const std::string psFont = Str(theText->GetFont());
+  const DaliFont font = itsFonts.Find(psFont);
+  if (!font.known)
+  {
+    std::string note = "Font `" + DaliJson::Latin1ToUtf8(psFont) +
+                       "` is not in fonts.json; its PostScript name is used as the family";
+    if (std::find(theBlock.notes.begin(), theBlock.notes.end(), note) == theBlock.notes.end())
+      theBlock.notes.push_back(note);
+  }
+  attributes["font-family"] = font.family;
+  if (!font.weight.empty())
+    attributes["font-weight"] = font.weight;
+  if (!font.style.empty())
+    attributes["font-style"] = font.style;
+  attributes["font-size"] = Px(theSize);
+
+  const FmiGenericColor color = theText->GetColor();
+  const std::string fill =
+      color.isRgb ? DaliRgbColor(color.color.rgb.red, color.color.rgb.green, color.color.rgb.blue)
+                  : DaliCmykColor(color.color.cmyk.cyan,
+                                  color.color.cmyk.magenta,
+                                  color.color.cmyk.yellow,
+                                  color.color.cmyk.black);
+  if (fill != "#000000")
+    attributes["fill"] = fill;
+  return attributes;
+}
+
+// ----------------------------------------------------------------------
+/*!
+ * #Text, #TimeText, #ComputerTime, #AnalysisTime and their sub texts
+ */
+// ----------------------------------------------------------------------
+
+void NFmiDaliWriter::AddText(Block& theBlock,
+                             const Group& theGroup,
+                             NFmiPressText* theText,
+                             const NFmiRectScale& theScale,
+                             const NFmiPoint& thePlace,
+                             const StepTime* theStepTime)
+{
+  // Geometry: NFmiPressScaling::ScalePlotting and NFmiPressText::WriteString
+  const NFmiPoint p = theText->fScaleNotPlace ? thePlace : theScale.Scale(thePlace);
+  const NFmiPoint scaling = theScale.GetScaling();
+  const double w = theText->itsRectSize.X() * scaling.X();
+  const double h = theText->itsRectSize.Y() * scaling.Y();
+  const NFmiRect abs(p.X() - w / 2, p.Y() + h / 2, p.X() + w / 2, p.Y() - h / 2);
+  const NFmiRect rect = abs.ToAbs(theText->itsRelArea);
+  const double size = rect.Height();
+  const double cx = rect.Left() + rect.Width() / 2;
+  const double cy = rect.Top() + size / 2;  // NFmiRect::Top is the smaller y
+
+  std::vector<std::string> notes;
+
+  // The text pieces (NFmiPressText::Construct)
+  std::vector<Piece> pieces;
+  // inherited: the time a #TimeText of a segment passes to its sub time text
+  // (NFmiPressDataTimeText::WritePSUpdatingSubText sets the data time to the sub text)
+  std::function<void(NFmiPressText*, bool, const Piece*)> collect =
+      [&](NFmiPressText* text, bool top, const Piece* inherited)
+  {
+    const DaliCase textCase =
+        text->fUpperCase ? DaliCase::Upper : (text->fLowerCase ? DaliCase::Lower : DaliCase::None);
+    std::string language = Language(text->itsLanguage);
+    if (language.empty())
+      language = itsLanguage;
+
+    if (text->itsAddInFront.IsValue())
+    {
+      Piece piece;
+      piece.literal = Str(text->itsAddInFront);
+      pieces.push_back(piece);
+    }
+
+    if (auto* timeText = dynamic_cast<NFmiPressTimeText*>(text))
+    {
+      Piece piece;
+      piece.time = true;
+      if (timeText->itsStringNameTimeFormat.IsValue())
+      {
+        piece.code = Str(timeText->itsStringNameTimeFormat);
+        piece.format = DaliTranslateTimeCode(piece.code, language, textCase);
+      }
+      else
+      {
+        piece.code = "mask " + std::to_string(timeText->itsFormat);
+        piece.format = DaliTranslateTimeMask(timeText->itsFormat, language, textCase);
+      }
+      piece.utc = timeText->fWriteAsUtc;
+      piece.language = language;
+
+      if (auto* dataTime = dynamic_cast<NFmiPressDataTimeText*>(text))
+      {
+        if (dataTime->fUseOriginTime)
+          piece.kind = "origintime";
+        else
+        {
+          piece.kind = "valid";
+          DayAndHour(theStepTime != nullptr && theStepTime->time != nullptr
+                         ? *theStepTime->time
+                         : dataTime->itsFirstPlotTime,
+                     piece.day,
+                     piece.hour);
+        }
+      }
+      else if (auto* computerTime = dynamic_cast<NFmiPressComputerTimeText*>(text))
+      {
+        piece.kind = "now";
+        if (computerTime->itsDeltaDays != 0 || computerTime->itsDeltaHours != 0)
+          notes.push_back("#ComputerTime Day/HourDifference " +
+                          std::to_string(computerTime->itsDeltaDays) + "/" +
+                          std::to_string(computerTime->itsDeltaHours) +
+                          " is not supported by timetext kind now");
+      }
+      else if (top && theBlock.kind == "analysistime")
+        piece.kind = "origintime";
+      else if (inherited != nullptr)
+      {
+        piece.kind = inherited->kind;
+        piece.day = inherited->day;
+        piece.hour = inherited->hour;
+      }
+      else
+      {
+        piece.kind = "valid";
+        DayAndHour(timeText->itsFirstPlotTime, piece.day, piece.hour);
+      }
+      pieces.push_back(piece);
+    }
+    else if (dynamic_cast<NFmiPressNameDay*>(text) != nullptr)
+      notes.push_back("#NameDay as a sub text is not converted");
+    else if (text->itsText != nullptr)
+    {
+      if (Str(*text->itsText) == "ERROR" && text->itsNextTexts.empty())
+        notes.push_back("The text has no Text (qdpress prints ERROR)");
+      Piece piece;
+      piece.literal = Str(*text->itsText);
+      piece.textCase = textCase;
+      pieces.push_back(piece);
+    }
+
+    if (text->itsAddAfter.IsValue())
+    {
+      Piece piece;
+      piece.literal = Str(text->itsAddAfter);
+      pieces.push_back(piece);
+    }
+    if (text->itsSubText != nullptr)
+    {
+      const Piece* passed = nullptr;
+      if (dynamic_cast<NFmiPressDataTimeText*>(text) != nullptr)
+        for (const auto& piece : pieces)
+          if (piece.time)
+            passed = &piece;  // copied below before the recursion appends to pieces
+      Piece copy;
+      if (passed != nullptr)
+        copy = *passed;
+      collect(text->itsSubText, false, passed != nullptr ? &copy : nullptr);
+    }
+  };
+  collect(theText, true, nullptr);
+
+  const Piece* firstTime = nullptr;
+  for (const auto& piece : pieces)
+  {
+    if (!piece.time)
+      continue;
+    if (firstTime == nullptr)
+      firstTime = &piece;
+    else
+    {
+      if (!piece.SameTime(*firstTime))
+        notes.push_back(
+            "Two times with different days/hours in one text (text after text) cannot be one "
+            "timetext: the second is printed with the time of the first");
+      if (piece.language != firstTime->language)
+        notes.push_back("A sub time text in language " + piece.language +
+                        " cannot be in the same timetext: it is printed in " + firstTime->language);
+    }
+    for (const auto& gap : piece.format.gaps)
+      notes.push_back("Time format `" + DaliJson::Latin1ToUtf8(piece.code) + "`: " + gap);
+  }
+
+  const bool paragraph = theText->fInParagraph || theText->fInFreeArea;
+  const std::string file =
+      (theGroup.end > theGroup.start ? BlockValue(theBlock, theGroup.start, theGroup.end, {"dFile"})
+                                     : std::string());
+  if (!theText->itsNextTexts.empty() && file.empty())
+    notes.push_back("Further texts of the object are not converted");
+
+  Json::Value attributes = FontAttributes(theBlock, theText, size);
+  const FmiDirection alignment = theText->GetTextAlignment();
+  if (theText->itsWidthFactor != 1.)
+    notes.push_back("WidthFactor " + DaliJson::FormatNumber(theText->itsWidthFactor) +
+                    " (horizontal text scaling) is not converted");
+
+  Json::Value layer(Json::objectValue);
+  layer["qid"] = theGroup.qid + (firstTime != nullptr ? "_time" : "_text");
+
+  if (firstTime == nullptr && (paragraph || !file.empty()))
+  {
+    // textblock
+    double lineStep = theText->itsLineStep;
+    if (lineStep <= 0)
+      lineStep = size * (theText->itsLineStepFactor > 0 ? theText->itsLineStepFactor : 1.2);
+    double x = itsPage.X(cx);
+    double y = itsPage.Y(cy) + DaliTextBaseline(size);
+    double width = 1000;
+    if (theText->fInParagraph)
+    {
+      const double left = theScale.ScaleX(theText->itsLeftMargin);
+      const double right = theScale.ScaleX(theText->itsRightMargin);
+      width = right - left;
+      x = itsPage.X(left + theText->itsParagraphMove.X());
+      if (theText->itsTopMargin > -100.)
+      {
+        // SetFirstText: the first baseline is Leading/2 below the top of the column
+        const double top = theScale.ScaleY(theText->itsTopMargin);
+        y = itsPage.Y(top - lineStep / 2 + theText->itsParagraphMove.Y());
+      }
+      else
+      {
+        y = theGroup.y;
+        notes.push_back("The paragraph continues the previous one: placed at the group origin");
+      }
+    }
+    else if (theText->fInFreeArea)
+    {
+      double left = 1e9;
+      double right = -1e9;
+      double top = -1e9;
+      for (const auto& point : theText->itsFreePath)
+      {
+        left = std::min(left, point.X());
+        right = std::max(right, point.X());
+        top = std::max(top, point.Y());
+      }
+      if (right > left)
+      {
+        width = right - left;
+        x = itsPage.X(left);
+        y = itsPage.Y(top - lineStep / 2);
+      }
+      notes.push_back(
+          "AreaPath/AreaBorders (text inside a path) is converted as a rectangular textblock");
+    }
+    else if (alignment != kLeft)
+      notes.push_back("A single line text from a file is left aligned in a textblock");
+
+    if (theText->itsIndent != 0)
+      notes.push_back("Indent " + DaliJson::FormatNumber(theText->itsIndent) +
+                      " of the first line is not converted");
+
+    layer["layer_type"] = "textblock";
+    layer["x"] = DaliJson::Number(x - theGroup.x);
+    layer["y"] = DaliJson::Number(y - theGroup.y);
+    layer["width"] = DaliJson::Number(width);
+    layer["line_height"] = DaliJson::Number(lineStep);
+    if (!file.empty())
+    {
+      const std::string dir = BlockValue(theBlock, theGroup.start, theGroup.end, {"dTextDir"});
+      const std::string path = (dir.empty() ? file : dir + "/" + file) + ".txt";
+      const std::string name =
+          DaliJson::Latin1ToUtf8(std::filesystem::path(file).filename().string());
+      layer["source"] = name;
+      itsAssets.insert("text\t" + name + "\t" + DaliJson::Latin1ToUtf8(path) + "\t");
+      if (!theText->itsNextTexts.empty())
+        notes.push_back("Text file `" + name +
+                        "`: header lines (<b>, <h>) with HeaderFont/MainHeaderFont are not "
+                        "converted");
+    }
+    else
+    {
+      std::string text;
+      for (const auto& piece : pieces)
+        text += PlainText(piece.literal, piece.textCase);
+      layer["text"] = text;
+    }
+    attributes.removeMember("text-anchor");
+    layer["attributes"] = attributes;
+  }
+  else
+  {
+    if (paragraph)
+      notes.push_back("A time text in a paragraph is converted as a single line");
+
+    double x = itsPage.X(cx);
+    double y = itsPage.Y(cy) + DaliTextBaseline(size);
+    if (theText->itsRotatingAngle == 90.)
+    {
+      // NFmiPressText::WriteString: x = centre + 0.345 h, y = top + 0.5 h, glyphs rotated
+      x = itsPage.X(cx + .345 * size);
+      y = itsPage.Y(rect.Top() + .5 * size);
+    }
+    x -= theGroup.x;
+    y -= theGroup.y;
+
+    if (alignment == kCenter)
+      attributes["text-anchor"] = "middle";
+    else if (alignment == kRight)
+      attributes["text-anchor"] = "end";
+    if (theText->itsCharSpace != 0)
+      attributes["letter-spacing"] = DaliJson::FormatNumber(theText->itsCharSpace);
+    if (theText->itsRotatingAngle == 90.)
+      attributes["transform"] =
+          "rotate(-90 " + DaliJson::FormatNumber(x) + " " + DaliJson::FormatNumber(y) + ")";
+
+    if (firstTime == nullptr)
+    {
+      std::string text;
+      for (const auto& piece : pieces)
+        text += PlainText(piece.literal, piece.textCase);
+      Json::Value element(Json::objectValue);
+      element["tag"] = "text";
+      Json::Value elementAttributes = attributes;
+      elementAttributes["x"] = DaliJson::FormatNumber(x);
+      elementAttributes["y"] = DaliJson::FormatNumber(y);
+      element["attributes"] = elementAttributes;
+      element["cdata"] = text;
+      Json::Value tags(Json::arrayValue);
+      tags.append(element);
+      layer["layer_type"] = "tag";
+      layer["tags"] = tags;
+    }
+    else
+    {
+      std::string format;
+      for (const auto& piece : pieces)
+        format += (piece.time ? piece.format.format : FormatText(piece.literal, piece.textCase));
+      layer["layer_type"] = "timetext";
+      layer["kind"] = firstTime->kind;
+      layer["format"] = format;
+      layer["x"] = DaliJson::Number(x);
+      layer["y"] = DaliJson::Number(y);
+      if (firstTime->kind == "valid")
+      {
+        layer["day"] = firstTime->day;
+        layer["hour"] = firstTime->hour;
+        layer["hour_tz"] = "UTC";
+      }
+      if (firstTime->utc)
+        layer["tz"] = "UTC";
+      if (firstTime->kind == "origintime" && theStepTime != nullptr &&
+          !theStepTime->producer.empty())
+        layer["producer"] = theStepTime->producer;
+      layer["attributes"] = attributes;
+    }
+  }
+
+  const std::string language =
+      (firstTime != nullptr ? firstTime->language : Language(theText->itsLanguage));
+  if (!language.empty() && language != itsLanguage)
+    layer["language"] = language;
+
+  theBlock.layers.append(layer);
+  ++itsLayerCount;
+  for (const auto& note : notes)
+    theBlock.notes.push_back(layer["qid"].asString() + ": " + note);
+}
+
+// ----------------------------------------------------------------------
+/*!
+ * EPS images
+ */
+// ----------------------------------------------------------------------
+
+// The Dali symbol name of an EPS file and the asset kind (eps: product artwork, partial:
+// generated elsewhere)
+std::string NFmiDaliWriter::EpsSymbol(const std::string& theFile, std::string& theKind) const
+{
+  const std::string cnf = NFmiSettings::Optional<std::string>("press::cnfpath", "");
+  const auto path = std::filesystem::path(theFile).lexically_normal();
+  const std::string stem = DaliJson::Latin1ToUtf8(path.stem().string());
+  const std::string normal = path.string();
+  if (!cnf.empty() && normal.rfind(cnf + "/", 0) == 0)
+  {
+    const auto rel = std::filesystem::path(normal.substr(cnf.size() + 1));
+    theKind = "eps";
+    return "converted/" + DaliJson::Latin1ToUtf8(rel.begin()->string()) + "/" + stem;
+  }
+  theKind = "partial";
+  return "converted/partials/" + stem;
+}
+
+// %%BoundingBox of an EPS file; tries the other data prefixes (production / snapshot) too
+bool NFmiDaliWriter::EpsBoundingBox(std::string& theFile, double theBox[4]) const
+{
+  if (ReadBoundingBox(theFile, theBox))
+    return true;
+  const auto& prefixes = itsProducers.Prefixes();
+  for (const auto& from : prefixes)
+  {
+    if (theFile.rfind(from, 0) != 0)
+      continue;
+    for (const auto& to : prefixes)
+    {
+      if (to == from)
+        continue;
+      std::string other = to + theFile.substr(from.size());
+      if (ReadBoundingBox(other, theBox))
+      {
+        theFile = other;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+void NFmiDaliWriter::AddImage(Block& theBlock,
+                              const Group& theGroup,
+                              NFmiPressImage* theImage,
+                              const NFmiRectScale& theScale)
+{
+  std::vector<std::string> notes;
+  const std::string qid = theGroup.qid + "_image";
+
+  if (theImage->itsPath.Header() == NFmiString("None"))
+  {
+    theBlock.notes.push_back(qid + ": the image is marked None (qdpress skips it)");
+    return;
+  }
+
+  // NFmiPressImage::WritePS: a bare name (or ../name) is in Directory or cnfpath/<product>
+  std::string file = Str(theImage->itsTempImageFile);
+  if (file.find('/') == std::string::npos || file.rfind("../", 0) == 0)
+  {
+    std::string dir = Str(theImage->itsTempImageDir);
+    if (dir.empty())
+      dir = NFmiSettings::Optional<std::string>("press::cnfpath", "") + "/" +
+            NFmiSettings::Optional<std::string>("press::product", itsProductName);
+    file = dir + "/" + file;
+  }
+
+  // NFmiPsWriting::WriteEPSConcat: EPS point p -> ws.Scale(p); the image gets the product
+  // scale at write time (NFmiPressProduct::WriteScalingObjects, NFmiPressImage::ScalePlotting)
+  const NFmiRectScale ws = theScale.Scale(theImage->itsImageScale);
+
+  double box[4] = {0, 0, 0, 0};
+  std::string kind;
+  const bool found = EpsBoundingBox(file, box);
+  const std::string symbol = EpsSymbol(file, kind);
+  NFmiPoint c1;
+  NFmiPoint c2;
+  if (found)
+  {
+    c1 = ws.Scale(NFmiPoint(box[0], box[1]));
+    c2 = ws.Scale(NFmiPoint(box[2], box[3]));
+    if (c2.X() < c1.X() || c2.Y() < c1.Y())
+      notes.push_back("The image is mirrored by its scaling points; Dali cannot flip an image");
+  }
+  else
+  {
+    const NFmiRect end = ws.GetEndScales();
+    c1 = NFmiPoint(end.Left(), end.Top());
+    c2 = NFmiPoint(end.Right(), end.Bottom());
+    notes.push_back("EPS file `" + DaliJson::Latin1ToUtf8(file) +
+                    "` not found: the image fills its plotting area and the asset has no "
+                    "bounding box");
+  }
+  const double left = std::min(c1.X(), c2.X());
+  const double right = std::max(c1.X(), c2.X());
+  const double bottom = std::min(c1.Y(), c2.Y());
+  const double top = std::max(c1.Y(), c2.Y());
+
+  // Top left corner of the artwork on the page, rotated about the rotating point
+  NFmiPoint corner(left, top);
+  double rotate = 0;
+  if (theImage->itsRotatingAngle != 0)
+  {
+    const double a = theImage->itsRotatingAngle * std::acos(-1.0) / 180;
+    const NFmiPoint r = ws.Scale(theImage->itsRotatingPoint);
+    const double dx = corner.X() - r.X();
+    const double dy = corner.Y() - r.Y();
+    corner = NFmiPoint(r.X() + dx * std::cos(a) - dy * std::sin(a),
+                       r.Y() + dx * std::sin(a) + dy * std::cos(a));
+    rotate = -theImage->itsRotatingAngle;  // PostScript counterclockwise, SVG clockwise
+    if (theImage->fRotBeforeScale && std::fabs(ws.GetXScaling() - ws.GetYScaling()) > 1e-9)
+      notes.push_back("RotateFirst with unequal x/y scaling (a shear) is converted as a rotation");
+  }
+  if (theImage->itsShear != 0)
+    notes.push_back("Shear is not converted");
+  if (!theImage->itsClippingPoints.empty())
+    notes.push_back("ClippingPath (a polygon) is not converted");
+
+  Json::Value layer(Json::objectValue);
+  layer["qid"] = qid;
+  layer["layer_type"] = "image";
+  layer["symbol"] = symbol;
+  layer["x"] = DaliJson::Number(itsPage.X(corner.X()) - theGroup.x);
+  layer["y"] = DaliJson::Number(itsPage.Y(corner.Y()) - theGroup.y);
+  layer["width"] = DaliJson::Number(right - left);
+  layer["height"] = DaliJson::Number(top - bottom);
+  if (rotate != 0)
+    layer["rotate"] = DaliJson::Number(rotate);
+  if (!theImage->itsClippingRect.IsEmpty())
+  {
+    // page coordinates, not scaled (NFmiPsWriting::WriteEPSConcatClipping)
+    const NFmiRect& clip = theImage->itsClippingRect;
+    Json::Value c(Json::objectValue);
+    c["x"] = DaliJson::Number(itsPage.X(clip.Left()) - theGroup.x);
+    c["y"] = DaliJson::Number(itsPage.Y(clip.Bottom()) - theGroup.y);
+    c["width"] = DaliJson::Number(clip.Width());
+    c["height"] = DaliJson::Number(clip.Height());
+    layer["clip"] = c;
+  }
+  if (file.find("YYYYMMDDHH") != std::string::npos)
+    notes.push_back("Time stamped image file");
+
+  std::ostringstream line;
+  line << kind << "\t" << symbol << "\t" << DaliJson::Latin1ToUtf8(file) << "\t";
+  if (found)
+    line << box[0] << " " << box[1] << " " << box[2] << " " << box[3];
+  itsAssets.insert(line.str());
+
+  theBlock.layers.append(layer);
+  ++itsLayerCount;
+  for (const auto& note : notes)
+    theBlock.notes.push_back(qid + ": " + note);
+}
+
+// ----------------------------------------------------------------------
+/*!
+ * #FixedSymbol: the symbol's definition box (symbolikoko.txt or Scale) is mapped onto the
+ * scaled place +- size/2 (NFmiPsSymbol::WritePS, NFmiPsWriting::WritePSConcat); the artwork
+ * keeps its own coordinates inside that mapping
+ */
+// ----------------------------------------------------------------------
+
+void NFmiDaliWriter::AddSymbol(Block& theBlock,
+                               const Group& theGroup,
+                               NFmiPsSymbol* theSymbol,
+                               const NFmiRectScale& theScale,
+                               const NFmiPoint& thePlace)
+{
+  const NFmiPoint p = theSymbol->fScaleNotPlace ? thePlace : theScale.Scale(thePlace);
+  const NFmiPoint scaling = theScale.GetScaling();
+  const double w = theSymbol->itsRectSize.X() * scaling.X();
+  const double h = theSymbol->itsRectSize.Y() * scaling.Y();
+  const NFmiRect abs(p.X() - w / 2, p.Y() + h / 2, p.X() + w / 2, p.Y() - h / 2);
+  const NFmiRect end = abs.ToAbs(theSymbol->itsRelArea);
+  const NFmiRect start = theSymbol->itsWriteScale.GetStartScales();
+
+  const std::string home = NFmiSettings::Optional<std::string>("press::path", "");
+  std::string set = Str(theSymbol->itsOrigDir);
+  const std::string prefix = home + "/symbols/";
+  if (set.rfind(prefix, 0) == 0)
+    set = set.substr(prefix.size());
+  const std::string name = Str(theSymbol->itsSymbol);
+  const std::string symbol = DaliJson::Latin1ToUtf8("converted/symbols/" + set + "/" + name);
+
+  // The artwork box (%%BoundingBox of the .ai, the viewBox of the converted symbol) through
+  // the definition box -> drawing box mapping
+  const std::string file = Str(theSymbol->itsOrigDir) + "/" + name + ".ai";
+  double box[4] = {start.Left(), start.Top(), start.Right(), start.Bottom()};
+  const bool found = ReadBoundingBox(file, box);
+  const NFmiRectScale mapping(start, end);
+  const NFmiPoint c1 = mapping.Scale(NFmiPoint(box[0], box[1]));
+  const NFmiPoint c2 = mapping.Scale(NFmiPoint(box[2], box[3]));
+
+  const std::string qid = theGroup.qid + "_symbol";
+  if (!found)
+    theBlock.notes.push_back(qid + ": symbol `" + DaliJson::Latin1ToUtf8(file) +
+                             "` has no %%BoundingBox: its definition box is used");
+  Json::Value layer(Json::objectValue);
+  layer["qid"] = qid;
+  layer["layer_type"] = "image";
+  layer["symbol"] = symbol;
+  layer["x"] = DaliJson::Number(itsPage.X(std::min(c1.X(), c2.X())) - theGroup.x);
+  layer["y"] = DaliJson::Number(itsPage.Y(std::max(c1.Y(), c2.Y())) - theGroup.y);
+  layer["width"] = DaliJson::Number(std::fabs(c2.X() - c1.X()));
+  layer["height"] = DaliJson::Number(std::fabs(c2.Y() - c1.Y()));
+
+  std::ostringstream line;
+  line << "ai\t" << symbol << "\t" << DaliJson::Latin1ToUtf8(file) << "\t";
+  if (found)
+    line << box[0] << " " << box[1] << " " << box[2] << " " << box[3];
+  itsAssets.insert(line.str());
+
+  theBlock.layers.append(layer);
+  ++itsLayerCount;
+}
+
+// ----------------------------------------------------------------------
+/*!
+ * Background: <cnfpath>/<product>/<name>.eps through the product scale
+ * (NFmiPressProduct::WritePS, NFmiWriteEPSConcat)
+ */
+// ----------------------------------------------------------------------
+
+void NFmiDaliWriter::AddBackground(Block& theBlock, const Group& theGroup, std::size_t theIndex)
+{
+  auto names = ListItems(itsProduct.itsEpsFileNames);
+  if (theIndex >= names.size())
+  {
+    theBlock.notes.push_back("Background file name not found");
+    return;
+  }
+  const std::string name = Str(*static_cast<NFmiString*>(names[theIndex]));
+  std::string cnf = Str(itsProduct.getCnfPath());
+  if (cnf.empty())
+    cnf = NFmiSettings::Optional<std::string>("press::cnfpath", "");
+  std::string product = Str(itsProduct.getProductName());
+  if (product.empty())
+    product = NFmiSettings::Optional<std::string>("press::product", itsProductName);
+  std::string file = cnf + "/" + product + "/" + name + ".eps";
+  if (!itsProduct.fMapIsEps)
+    theBlock.notes.push_back("The background is plain PostScript (not EPS)");
+
+  const std::string qid = theGroup.qid + "_image";
+  double box[4] = {0, 0, 0, 0};
+  std::string kind;
+  const bool found = EpsBoundingBox(file, box);
+  const std::string symbol = EpsSymbol(file, kind);
+  if (!found)
+  {
+    theBlock.notes.push_back(qid + ": background `" + DaliJson::Latin1ToUtf8(file) +
+                             "` not found, not converted");
+    itsAssets.insert(kind + "\t" + symbol + "\t" + DaliJson::Latin1ToUtf8(file) + "\t");
+    return;
+  }
+  const NFmiPoint c1 = itsProduct.itsScale.Scale(NFmiPoint(box[0], box[1]));
+  const NFmiPoint c2 = itsProduct.itsScale.Scale(NFmiPoint(box[2], box[3]));
+
+  Json::Value layer(Json::objectValue);
+  layer["qid"] = qid;
+  layer["layer_type"] = "image";
+  layer["symbol"] = symbol;
+  layer["x"] = DaliJson::Number(itsPage.X(std::min(c1.X(), c2.X())) - theGroup.x);
+  layer["y"] = DaliJson::Number(itsPage.Y(std::max(c1.Y(), c2.Y())) - theGroup.y);
+  layer["width"] = DaliJson::Number(std::fabs(c2.X() - c1.X()));
+  layer["height"] = DaliJson::Number(std::fabs(c2.Y() - c1.Y()));
+  if (!itsProduct.itsClippingRect.IsEmpty())
+  {
+    const NFmiRect& clip = itsProduct.itsClippingRect;
+    Json::Value c(Json::objectValue);
+    c["x"] = DaliJson::Number(itsPage.X(clip.Left()) - theGroup.x);
+    c["y"] = DaliJson::Number(itsPage.Y(clip.Bottom()) - theGroup.y);
+    c["width"] = DaliJson::Number(clip.Width());
+    c["height"] = DaliJson::Number(clip.Height());
+    layer["clip"] = c;
+  }
+
+  std::ostringstream line;
+  line << kind << "\t" << symbol << "\t" << DaliJson::Latin1ToUtf8(file) << "\t" << box[0] << " "
+       << box[1] << " " << box[2] << " " << box[3];
+  itsAssets.insert(line.str());
+
+  theBlock.layers.append(layer);
+  ++itsLayerCount;
+}
+
+// ======================================================================

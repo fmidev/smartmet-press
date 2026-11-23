@@ -83,7 +83,8 @@ install:
 	  gzip -nf $(mandir)/man1/$$base; \
 	done
 	mkdir -p $(datadir)/smartmet/press/converter
-	$(INSTALL_DATA) data/converter/producers.json data/converter/aliases.json $(datadir)/smartmet/press/converter/
+	$(INSTALL_DATA) data/converter/producers.json data/converter/aliases.json \
+		data/converter/fonts.json $(datadir)/smartmet/press/converter/
 
 test: all
 	cd test && $(MAKE) test

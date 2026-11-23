@@ -1,0 +1,50 @@
+// ======================================================================
+/*!
+ * \file
+ * \brief qdpress time formats to Dali formatTime formats (qdpress -J)
+ *
+ * qdpress formats a time text either with a time code string
+ * (NFmiPressTime::InterpretToStr: Wwww, D.M., H:mm, ...) or, without a
+ * Format string, with one of the bit masks of NFmiPressTime.h
+ * (NFmiPressTime::ToStr). Both are translated to the tokens of the Dali
+ * press time format (docs/press-layers.md section 9.4 in the WMS plugin).
+ */
+// ======================================================================
+
+#pragma once
+
+#include <string>
+#include <vector>
+
+// Case conversion qdpress applies to the formatted time (UpperCase, LowerCase)
+enum class DaliCase
+{
+  None,
+  Upper,
+  Lower
+};
+
+struct DaliTimeFormat
+{
+  std::string format;             // Dali format, UTF-8
+  std::vector<std::string> gaps;  // what Dali cannot reproduce (empty: exact)
+};
+
+// A qdpress time code (ISO-8859-1) in the given language (fi, sv, en, ...).
+// Tokens: YYYY yyyy YY MM M DD dd D HH hh H mm, Wwww wwww WWWW Www www WWW Ww ww WW,
+// Nnnn nnnn NNNN Nnn nnn NNN, Tttt tttt TTTT (with an optional +n/-n), I; the longest match
+// wins as in NFmiPressTime::InterpretToStr. Text between backslashes is literal, '%' becomes
+// "%%" and '_' a space (NFmiPressText::WriteString replaces it after formatting).
+DaliTimeFormat DaliTranslateTimeCode(const std::string& theLatin1Code,
+                                     const std::string& theLanguage,
+                                     DaliCase theCase = DaliCase::None);
+
+// A time format bit mask (kWwsHH, kHHdMM, ...; NFmiPressTime::ToStr)
+DaliTimeFormat DaliTranslateTimeMask(unsigned long theMask,
+                                     const std::string& theLanguage,
+                                     DaliCase theCase = DaliCase::None);
+
+// Literal ISO-8859-1 text as part of a Dali time format: '%' -> "%%", '_' -> ' ', UTF-8
+std::string DaliFormatLiteral(const std::string& theLatin1Text, DaliCase theCase = DaliCase::None);
+
+// ======================================================================

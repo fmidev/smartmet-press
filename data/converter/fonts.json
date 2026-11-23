@@ -1,0 +1,372 @@
+{
+ "comment": "PostScript font name of qdpress -> CSS font of the Dali product (qdpress -J). family is the CSS font-family, weight the CSS font-weight (omitted = normal), style the CSS font-style (omitted = normal). Caslon Doric and the BentonSans substitutes follow the hand-built dalipress-m3/m5 products. Fonts missing here are written with the PostScript name as the family and listed in the conversion report.",
+ "fonts": {
+  "Antenna-Bold": {
+   "family": "Antenna",
+   "weight": "bold"
+  },
+  "Arial-BoldMT": {
+   "family": "Arial",
+   "weight": "bold"
+  },
+  "ArialMT": {
+   "family": "Arial"
+  },
+  "Avenir-Roman": {
+   "family": "Avenir"
+  },
+  "BentonSans-Bold": {
+   "family": "Nimbus Sans",
+   "weight": "bold"
+  },
+  "BentonSans-Regular": {
+   "family": "Nimbus Sans"
+  },
+  "BentonSansComp-Bold": {
+   "family": "Nimbus Sans Narrow",
+   "weight": "bold"
+  },
+  "BentonSansComp-Regular": {
+   "family": "Nimbus Sans Narrow"
+  },
+  "BentonSansCond-Black": {
+   "family": "Nimbus Sans Narrow",
+   "weight": "900"
+  },
+  "BentonSansCond-Bold": {
+   "family": "Nimbus Sans Narrow",
+   "weight": "bold"
+  },
+  "BentonSansCond-Regular": {
+   "family": "Nimbus Sans Narrow"
+  },
+  "CaslonDoric-Light": {
+   "family": "Caslon Doric",
+   "weight": "300"
+  },
+  "CaslonDoric-RegularNo2": {
+   "family": "Caslon Doric"
+  },
+  "CaslonDoric-Semibold": {
+   "family": "Caslon Doric",
+   "weight": "600"
+  },
+  "CaslonDoric_CondensedText_Regular": {
+   "family": "Caslon Doric Cond Text"
+  },
+  "CaslonDoric_CondensedText_Semibold": {
+   "family": "Caslon Doric Cond Text",
+   "weight": "600"
+  },
+  "ClanOT-Black": {
+   "family": "Clan OT",
+   "weight": "900"
+  },
+  "ClanOT-Bold": {
+   "family": "Clan OT",
+   "weight": "bold"
+  },
+  "ClanOT-NarrBold": {
+   "family": "Clan OT Narr",
+   "weight": "bold"
+  },
+  "ClanOT-NarrNews": {
+   "family": "Clan OT Narr"
+  },
+  "ClanOT-News": {
+   "family": "Clan OT"
+  },
+  "ClearfaceGothicLH-Light": {
+   "family": "Clearface Gothic LH",
+   "weight": "300"
+  },
+  "Courier": {
+   "family": "Courier"
+  },
+  "DuplicateSans": {
+   "family": "Duplicate Sans"
+  },
+  "DuplicateSans-Black": {
+   "family": "Duplicate Sans",
+   "weight": "900"
+  },
+  "DuplicateSans-Bold": {
+   "family": "Duplicate Sans",
+   "weight": "bold"
+  },
+  "DuplicateSans-Regular": {
+   "family": "Duplicate Sans"
+  },
+  "Flama-Bold": {
+   "family": "Flama",
+   "weight": "bold"
+  },
+  "FranklinGothic-Book": {
+   "family": "Franklin Gothic"
+  },
+  "FranklinGothic-BookCnd": {
+   "family": "Franklin Gothic Cnd"
+  },
+  "FranklinGothic-Demi": {
+   "family": "Franklin Gothic",
+   "weight": "600"
+  },
+  "FranklinGothic-DemiCnd": {
+   "family": "Franklin Gothic Cnd",
+   "weight": "600"
+  },
+  "FranklinGothic-DemiOblique": {
+   "family": "Franklin Gothic",
+   "style": "oblique",
+   "weight": "600"
+  },
+  "FranklinGothic-Heavy": {
+   "family": "Franklin Gothic",
+   "weight": "800"
+  },
+  "FranklinGothic-MedCnd": {
+   "family": "Franklin Gothic Cnd",
+   "weight": "500"
+  },
+  "FranklinGothic-MediumItal": {
+   "family": "Franklin Gothic",
+   "style": "italic",
+   "weight": "500"
+  },
+  "Frutiger": {
+   "family": "Frutiger"
+  },
+  "Frutiger-Black": {
+   "family": "Frutiger",
+   "weight": "900"
+  },
+  "Frutiger-BlackCn": {
+   "family": "Frutiger Cn",
+   "weight": "900"
+  },
+  "Frutiger-Bold": {
+   "family": "Frutiger",
+   "weight": "bold"
+  },
+  "Frutiger-BoldCn": {
+   "family": "Frutiger Cn",
+   "weight": "bold"
+  },
+  "Frutiger-BoldItalic": {
+   "family": "Frutiger",
+   "style": "italic",
+   "weight": "bold"
+  },
+  "Frutiger-Cn": {
+   "family": "Frutiger Cn"
+  },
+  "Frutiger-Italic": {
+   "family": "Frutiger",
+   "style": "italic"
+  },
+  "Frutiger-Roman": {
+   "family": "Frutiger"
+  },
+  "GillSans": {
+   "family": "Gill Sans"
+  },
+  "GillSans-Bold": {
+   "family": "Gill Sans",
+   "weight": "bold"
+  },
+  "GillSans-BoldItalic": {
+   "family": "Gill Sans",
+   "style": "italic",
+   "weight": "bold"
+  },
+  "GillSans-ExtraBold": {
+   "family": "Gill Sans",
+   "weight": "800"
+  },
+  "GothamNarrow": {
+   "family": "Gotham Narrow"
+  },
+  "GothamNarrow-Bold": {
+   "family": "Gotham Narrow",
+   "weight": "bold"
+  },
+  "GothamNarrow-Book": {
+   "family": "Gotham Narrow"
+  },
+  "GothamNarrow-Light": {
+   "family": "Gotham Narrow",
+   "weight": "300"
+  },
+  "GothamNarrow-Medium": {
+   "family": "Gotham Narrow",
+   "weight": "500"
+  },
+  "GothamNarrowBold": {
+   "family": "Gotham Narrow",
+   "weight": "bold"
+  },
+  "Graphik-Bold": {
+   "family": "Graphik",
+   "weight": "bold"
+  },
+  "Graphik-Regular": {
+   "family": "Graphik"
+  },
+  "GuardianCompact-Bold": {
+   "family": "Guardian Compact",
+   "weight": "bold"
+  },
+  "GuardianSans-Regular": {
+   "family": "Guardian Sans"
+  },
+  "GuardianSansNarrow-Regular": {
+   "family": "Guardian Sans Narrow"
+  },
+  "Helsingin-Bold": {
+   "family": "Helsingin",
+   "weight": "bold"
+  },
+  "Helsingin-Regular": {
+   "family": "Helsingin"
+  },
+  "HelsinginText-Bold": {
+   "family": "Helsingin Text",
+   "weight": "bold"
+  },
+  "HelsinginText-Light": {
+   "family": "Helsingin Text",
+   "weight": "300"
+  },
+  "HelsinginText-Regular": {
+   "family": "Helsingin Text"
+  },
+  "HelsinginText-RegularItalic": {
+   "family": "Helsingin Text",
+   "style": "italic"
+  },
+  "HelsinginText-Semibold": {
+   "family": "Helsingin Text",
+   "weight": "600"
+  },
+  "HelsinginText-XBold": {
+   "family": "Helsingin Text",
+   "weight": "800"
+  },
+  "HelsinginTextPS-Bold": {
+   "family": "Helsingin Text",
+   "weight": "bold"
+  },
+  "HelsinginTextPS-Regular": {
+   "family": "Helsingin Text"
+  },
+  "Helvetica": {
+   "family": "Helvetica"
+  },
+  "Helvetica-Black": {
+   "family": "Helvetica",
+   "weight": "900"
+  },
+  "Helvetica-Bold": {
+   "family": "Helvetica",
+   "weight": "bold"
+  },
+  "Helvetica-BoldOblique": {
+   "family": "Helvetica",
+   "style": "oblique",
+   "weight": "bold"
+  },
+  "Helvetica-Condensed": {
+   "family": "Helvetica Condensed"
+  },
+  "Helvetica-Condensed-Black": {
+   "family": "Helvetica Condensed",
+   "weight": "900"
+  },
+  "Helvetica-Condensed-Bold": {
+   "family": "Helvetica Condensed",
+   "weight": "bold"
+  },
+  "Helvetica-Oblique": {
+   "family": "Helvetica",
+   "style": "oblique"
+  },
+  "HelveticaNeue-BlackExt": {
+   "family": "Helvetica Neue Extended",
+   "weight": "900"
+  },
+  "InterstateTab-Black": {
+   "family": "Interstate Tab",
+   "weight": "900"
+  },
+  "InterstateTab-BoldCond": {
+   "family": "Interstate Tab Cond",
+   "weight": "bold"
+  },
+  "InterstateTab-Light": {
+   "family": "Interstate Tab",
+   "weight": "300"
+  },
+  "Myriad-Bold": {
+   "family": "Myriad",
+   "weight": "bold"
+  },
+  "Myriad-Roman": {
+   "family": "Myriad"
+  },
+  "MyriadPro-Regular": {
+   "family": "Myriad Pro"
+  },
+  "MyriadPro-Semibold": {
+   "family": "Myriad Pro",
+   "weight": "600"
+  },
+  "NimbusSanL-Bold": {
+   "family": "Nimbus Sans L",
+   "weight": "bold"
+  },
+  "Optima-Bold": {
+   "family": "Optima",
+   "weight": "bold"
+  },
+  "SaamerkitPlain": {
+   "family": "Saamerkit"
+  },
+  "ScalaSansSanomat-Bold": {
+   "family": "Scala Sans Sanomat",
+   "weight": "bold"
+  },
+  "ScalaSansSanomat-BoldTable": {
+   "family": "Scala Sans Sanomat Table",
+   "weight": "bold"
+  },
+  "Syntax-Bold": {
+   "family": "Syntax",
+   "weight": "bold"
+  },
+  "TangerSerifMedium-Regular": {
+   "family": "Tanger Serif",
+   "weight": "500"
+  },
+  "Times": {
+   "family": "Times"
+  },
+  "Times-Bold": {
+   "family": "Times",
+   "weight": "bold"
+  },
+  "Times-Italic": {
+   "family": "Times",
+   "style": "italic"
+  },
+  "Times-Roman": {
+   "family": "Times"
+  },
+  "Verdana": {
+   "family": "Verdana"
+  },
+  "Verdana-Bold": {
+   "family": "Verdana",
+   "weight": "bold"
+  }
+ }
+}

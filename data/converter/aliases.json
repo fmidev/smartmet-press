@@ -36,6 +36,7 @@
    "NFmiSymbolGroup::dSunTime"
   ],
   "#columntext": [
+   "NFmiLetterParamRect::dColumnText",
    "NFmiPressProduct::dColumnTextObject"
   ],
   "#computertime": [
@@ -139,6 +140,7 @@
    "NFmiPressProduct::dSubImage"
   ],
   "#palstateksti": [
+   "NFmiLetterParamRect::dColumnText",
    "NFmiPressProduct::dColumnTextObject"
   ],
   "#parameters": [

@@ -42,7 +42,14 @@ const std::set<std::string> kHandledPage = {"NFmiPressProduct::dUniBoundingBorde
                                             "NFmiPressProduct::dMapDefSize",
                                             "NFmiPressProduct::dPlottingView",
                                             "NFmiPressProduct::dEncoding",
-                                            "NFmiPressDescription::dLanguage"};
+                                            "NFmiPressDescription::dLanguage",
+                                            "NFmiPressProduct::dMapFile",
+                                            // text defaults inherited by the converted texts
+                                            "NFmiPressDescription::dDescFont",
+                                            "NFmiPressDescription::dDescTextSize",
+                                            "NFmiPressDescription::dDescTextAlignment",
+                                            "NFmiPressDescription::dColor",
+                                            "NFmiPressDescription::dRGBColor"};
 
 // Page level keywords that do not affect rendering (file naming, delivery, failure policy)
 const std::set<std::string> kIgnoredPage = {"NFmiPressProduct::dProduct",
@@ -241,9 +248,13 @@ void DaliProducerTable::Load(const std::string& theFileName)
 void DaliProducerTable::Set(const Json::Value& theTable)
 {
   itsPrefixes.clear();
+  itsOriginalPrefixes.clear();
   itsProducers.clear();
   for (const auto& prefix : theTable["prefixes"])
+  {
+    itsOriginalPrefixes.push_back(prefix.asString());
     itsPrefixes.push_back(DaliJson::Latin1ToLower(prefix.asString()));
+  }
   const auto& producers = theTable["producers"];
   for (const auto& name : producers.getMemberNames())
     itsProducers[Relative(name)] = producers[name].asString();
@@ -278,7 +289,7 @@ std::string DaliProducerTable::Producer(const std::string& theDirectory) const
   auto producer = Find(theDirectory);
   if (!producer.empty())
     return producer;
-  return "unmapped:" + Relative(theDirectory);
+  return "unmapped:" + DaliJson::Latin1ToUtf8(Relative(theDirectory));
 }
 
 // ======================================================================
@@ -494,7 +505,11 @@ void NFmiDaliWriter::MakePage()
   const NFmiRect& bb = itsProduct.itsBoundingBorder;
   if (!bb.IsEmpty())
   {
-    itsPage = DaliPageTransform(bb.Left(), bb.Top(), bb.Right(), bb.Bottom());
+    // The EPS page is the BoundingBox truncated to whole points (NFmiWriteBoundingBox)
+    itsPage = DaliPageTransform(std::trunc(bb.Left()),
+                                std::trunc(bb.Top()),
+                                std::trunc(bb.Right()),
+                                std::trunc(bb.Bottom()));
     itsPageSource = "BoundingBox/GifRectangle";
   }
   else
@@ -613,10 +628,11 @@ void NFmiDaliWriter::MakeBlocks()
         {
           // The object itself is added last, after copies made by NewFileMoving
           block.object = objects[next.objects - 1];
-          block.extraObjects = next.objects - event.objects - 1;
+          for (std::size_t k = event.objects; k + 1 < next.objects; k++)
+            block.extras.push_back(objects[k]);
         }
         if (block.object == nullptr && block.kind != "background")
-          block.note = "The parser did not create the object (definition error?)";
+          block.notes.push_back("The parser did not create the object (definition error?)");
       }
     }
     itsBlocks.push_back(block);
@@ -663,7 +679,8 @@ void NFmiDaliWriter::Place(Block& theBlock) const
                station.Point().Y() == 100. && station.GetName() == NFmiString("Helsinki"));
     }
     if (dummy)
-      theBlock.note = "No stations: qdpress uses a dummy station, the origin is the page origin";
+      theBlock.notes.push_back(
+          "No stations: qdpress uses a dummy station, the origin is the page origin");
     else
     {
       NFmiPoint p = param->GetFirstPoint();  // already in page points
@@ -675,14 +692,14 @@ void NFmiDaliWriter::Place(Block& theBlock) const
   else if (kind == "subimage")
   {
     auto* image = static_cast<NFmiPressImage*>(const_cast<void*>(theBlock.object));
-    NFmiRect rect = image->itsRectScale.ScaleRect(image->itsImageScale.GetEndScales());
+    NFmiRect rect = itsProduct.itsScale.ScaleRect(image->itsImageScale.GetEndScales());
     x = std::min(rect.Left(), rect.Right());
     y = std::max(rect.Top(), rect.Bottom());  // top left corner of the image
     ok = true;
   }
   else if (kind == "map" || kind == "fixedsymbollocations")
   {
-    theBlock.note = "No drawn origin; the group is placed at the page origin";
+    theBlock.notes.push_back("No drawn origin; the group is placed at the page origin");
   }
   else
   {
@@ -711,7 +728,7 @@ void NFmiDaliWriter::Place(Block& theBlock) const
 void NFmiDaliWriter::ScanKeywords()
 {
   itsFindings.assign(itsBlocks.size() + 1, {});
-  for (const auto& tok : DaliScanKeywordTokens(itsText))
+  for (const auto& tok : itsTokens)
   {
     const std::size_t index = BlockOf(tok.offset);
     const bool page = (index >= itsBlocks.size() || itsBlocks[index].kind.empty());
@@ -723,8 +740,11 @@ void NFmiDaliWriter::ScanKeywords()
     const auto* values = itsAliases.Find(tok.token);
     if (values == nullptr)
     {
-      if (tok.token.front() != '#' && !tok.beforeEqual)
-        continue;  // a value at the start of a continuation line
+      // A keyword joined to its '=' (TextSize=9) is not recognised by qdpress, which ignores
+      // it silently: report it. Other tokens at the start of a line are continuation values.
+      const bool joined = (tok.token.front() != '#' && tok.token.find('=') != std::string::npos);
+      if (tok.token.front() != '#' && !tok.beforeEqual && !joined)
+        continue;
       if (tok.token.rfind("#!", 0) == 0)
         continue;  // #!PressProduct
       if (DaliIsEndMarker(tok.token))
@@ -745,6 +765,14 @@ void NFmiDaliWriter::ScanKeywords()
         continue;
 
       finding.status = "unhandled";
+      for (const auto& range : itsHandled)
+      {
+        if (tok.offset < range.start || tok.offset >= range.end)
+          continue;
+        for (const auto& v : *values)
+          if (range.names->count(v.substr(v.find("::") + 2)) > 0)
+            finding.status = "handled";
+      }
       if (page)
       {
         for (const auto& v : *values)
@@ -763,7 +791,8 @@ void NFmiDaliWriter::ScanKeywords()
 Json::Value NFmiDaliWriter::MakeProduct() const
 {
   Json::Value product(Json::objectValue);
-  product["title"] = itsProductName + " (converted from " + itsProductName + ".pre by qdpress -J)";
+  product["title"] = DaliJson::Latin1ToUtf8(itsProductName + " (converted from " + itsProductName +
+                                            ".pre by qdpress -J)");
   product["language"] = itsLanguage;
   if (!itsDataDirs.empty())
     product["producer"] = itsProducers.Producer(itsDataDirs.front());
@@ -804,7 +833,7 @@ Json::Value NFmiDaliWriter::MakeProduct() const
     Json::Value attributes(Json::objectValue);
     attributes["transform"] = DaliJson::Translate(block.x, block.y);
     layer["attributes"] = attributes;
-    layer["layers"] = Json::Value(Json::arrayValue);
+    layer["layers"] = block.layers;
     layers.append(layer);
   }
 
@@ -855,8 +884,9 @@ std::string NFmiDaliWriter::MakeReport() const
   else
     out << "- Page: unknown\n";
   out << "- Language: " << itsLanguage << "\n";
-  out << "- Top level objects: " << objectBlocks
-      << " (each an empty group `g` with its translate; contents are not converted yet)\n";
+  out << "- Top level objects: " << objectBlocks << " (each a group `g` with its translate)\n";
+  out << "- Converted layers: " << itsLayerCount
+      << " (texts, time texts and images; other contents are not converted yet)\n";
   out << "- Objects the parser did not create: " << unknownObjects << "\n";
   out << "- Unsupported keyword occurrences: " << unhandled
       << " (distinct: " << unhandledCounts.size() << ")\n";
@@ -905,11 +935,19 @@ std::string NFmiDaliWriter::MakeReport() const
       continue;
     out << "### " << block.qid << ": `" << Cell(block.keyword) << "`, lines " << block.line << "-"
         << block.lastLine << ", " << DaliJson::Translate(block.x, block.y) << "\n\n";
-    if (!block.note.empty())
-      out << "- " << block.note << "\n";
-    if (block.extraObjects > 0)
-      out << "- Creates " << block.extraObjects
-          << " further image(s) by NewFileMoving (not converted)\n";
+    for (const auto& note : block.notes)
+      out << "- " << note << "\n";
+    if (!block.extras.empty())
+      out << "- Creates " << block.extras.size()
+          << " further image(s) by NewFileMoving (converted as further image layers)\n";
+    if (block.layers.size() > 0)
+    {
+      std::string kinds;
+      for (const auto& layer : block.layers)
+        kinds += (kinds.empty() ? "" : ", ") + std::string("`") + layer["qid"].asString() + "` (" +
+                 layer.get("layer_type", "tag").asString() + ")";
+      out << "- Layers: " << kinds << "\n";
+    }
     if (block.kind == "background")
       out << "- `" << Cell(LineText(block.line)) << "`\n";
 
@@ -987,12 +1025,13 @@ std::string NFmiDaliWriter::MakeReport() const
 
   // Machine readable summary for the batch script
   Json::Value summary(Json::objectValue);
-  summary["product"] = itsProductName;
+  summary["product"] = DaliJson::Latin1ToUtf8(itsProductName);
   summary["objects"] = static_cast<Json::UInt64>(objectBlocks);
   summary["unknown_objects"] = static_cast<Json::UInt64>(unknownObjects);
   summary["unsupported"] = static_cast<Json::UInt64>(unhandled);
   summary["distinct"] = static_cast<Json::UInt64>(unhandledCounts.size());
   summary["unmapped"] = static_cast<Json::UInt64>(unmapped);
+  summary["layers"] = static_cast<Json::UInt64>(itsLayerCount);
   Json::Value keywords(Json::objectValue);
   for (const auto& kv : unhandledCounts)
     keywords[kv.first] = static_cast<Json::UInt64>(kv.second);
@@ -1008,17 +1047,30 @@ void NFmiDaliWriter::Write(const std::string& theOutDir)
 {
   itsProducers.Load(itsDataDir + "/producers.json");
   itsAliases.Load(itsDataDir + "/aliases.json");
+  itsFonts.Load(itsDataDir + "/fonts.json");
 
   ReadPreprocessed();
+  itsTokens = DaliScanKeywordTokens(itsText);
+  // The product scale as NFmiPressProduct::WritePS sets it for the first map
+  itsProduct.itsCurrentMap = 1;
+  itsProduct.Scale();
   MakePage();
   MakeBlocks();
+  for (auto& block : itsBlocks)
+    if (!block.kind.empty())
+      Convert(block);
   ScanKeywords();
 
   std::filesystem::create_directories(theOutDir);
   const std::string base = theOutDir + "/" + itsProductName;
   WriteWholeFile(base + ".json", DaliJson::ToString(MakeProduct()));
   WriteWholeFile(base + ".report.md", MakeReport());
-  WriteWholeFile(base + ".assets.txt", "");
+  std::string assets;
+  if (!itsAssets.empty())
+    assets = "# kind\tsymbol\tsource\tviewbox (llx lly urx ury)\n";
+  for (const auto& line : itsAssets)
+    assets += line + "\n";
+  WriteWholeFile(base + ".assets.txt", assets);
 }
 
 // ======================================================================
