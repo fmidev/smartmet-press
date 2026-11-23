@@ -115,6 +115,24 @@ BOOST_AUTO_TEST_CASE(time_mask)
   BOOST_CHECK(!DaliTranslateTimeMask(kI, "fi").gaps.empty());
 }
 
+// The product day is the local date in Europe/Helsinki: between local midnight and 00 UTC it is
+// one day after the UTC date
+BOOST_AUTO_TEST_CASE(day_offset)
+{
+  const std::string tz = "Europe/Helsinki";
+  // 24.11. 12 UTC seen on 23.11. at noon: tomorrow
+  BOOST_CHECK_EQUAL(DaliDayOffset(2026, 11, 24, 2026, 11, 23, 10, 0, tz), 1);
+  // 23.11. 22:30 UTC is 24.11. 00:30 in Helsinki (winter, UTC+2): the product day is 24.11.
+  BOOST_CHECK_EQUAL(DaliDayOffset(2026, 11, 24, 2026, 11, 23, 22, 30, tz), 0);
+  BOOST_CHECK_EQUAL(DaliDayOffset(2026, 11, 23, 2026, 11, 23, 22, 30, tz), -1);
+  // 21:59 UTC is still 23.11. 23:59 local
+  BOOST_CHECK_EQUAL(DaliDayOffset(2026, 11, 24, 2026, 11, 23, 21, 59, tz), 1);
+  // summer (UTC+3): 21:30 UTC is already the next local day
+  BOOST_CHECK_EQUAL(DaliDayOffset(2026, 6, 16, 2026, 6, 15, 21, 30, tz), 0);
+  // across a month and a year
+  BOOST_CHECK_EQUAL(DaliDayOffset(2027, 1, 1, 2026, 12, 31, 12, 0, tz), 1);
+}
+
 BOOST_AUTO_TEST_CASE(format_literal)
 {
   BOOST_CHECK_EQUAL(DaliFormatLiteral("+18"), "+18");

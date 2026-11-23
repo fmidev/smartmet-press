@@ -44,6 +44,19 @@ DaliTimeFormat DaliTranslateTimeMask(unsigned long theMask,
                                      const std::string& theLanguage,
                                      DaliCase theCase = DaliCase::None);
 
+// The Dali timetext day offset of a qdpress time: the UTC date of theTime minus the product
+// day, which is the local date of theNow (the run time, UTC) in theTimeZone (press.tz).
+// Between local midnight and 00 UTC the product day is one day after the UTC date.
+int DaliDayOffset(int theYear,
+                  int theMonth,
+                  int theDay,
+                  int theNowYear,  // the run time, UTC
+                  int theNowMonth,
+                  int theNowDay,
+                  int theNowHour,
+                  int theNowMinute,
+                  const std::string& theTimeZone);
+
 // Literal ISO-8859-1 text as part of a Dali time format: '%' -> "%%", '_' -> ' ', UTF-8
 std::string DaliFormatLiteral(const std::string& theLatin1Text, DaliCase theCase = DaliCase::None);
 

@@ -71,8 +71,9 @@ host with production runs, point `press::outpath`, `press::logpath`, `press::tmp
     texts, `_` as a space, PostScript escapes decoded with qdpress's Latin encoding (`\260` is
     `°`, `\202` an en dash).
   - A text containing a time (`#TimeText`, `#ComputerTime`, `#AnalysisTime`, `#SubTimeText`,
-    `#SubComputerTime`) becomes a `timetext`: kind `valid` (`day` from the product day, `hour`
-    UTC with `hour_tz: "UTC"`; a segment time text shows the segment time of its step), `now`,
+    `#SubComputerTime`) becomes a `timetext`: kind `valid` (`day` from the product day, which
+    is the local date of the run in `Europe/Helsinki` as in Dali, `hour` UTC with
+    `hour_tz: "UTC"`; a segment time text shows the segment time of its step), `now`,
     or `origintime`; `WriteAsUtc` gives `tz: "UTC"`; a `Language` other than the product's
     gives `language`. The literal parts are part of the `format`. The qdpress time code is
     translated by `DaliTranslateTimeCode` (`Wwww` → `%~A`, `Ww` → `%~a`, `D.M.` → `%-d.%-m.`,
@@ -85,8 +86,9 @@ host with production runs, point `press::outpath`, `press::logpath`, `press::tmp
     `textblock`: `width` from the margins, `line_height` from `LineFeed` (default 1.2 x size),
     first baseline half a line below the top margin (`SetFirstText`); a `File` text becomes
     `source: <file name>` (and a `text` line in the asset manifest for `press.texts`), other
-    texts are inline `text`. Indent, header fonts of text files, `AreaPath` shapes and
-    continued paragraphs are report notes.
+    texts are inline `text`. Justification (qdpress justifies paragraphs unless
+    `NoJustification`; the textblock is ragged), indent, header fonts of text files, `AreaPath`
+    shapes and continued paragraphs are report notes.
 - **Images.** A `#SubImage` (and every image made by `NewFileMoving`) becomes an `image` layer:
   the EPS `%%BoundingBox` mapped like `WriteEPSConcat` (product scale, then
   `InitialScalingPoints` → `CurrentScalingPoints`, `PlaceMove`, `Scale`), per-axis `width` and

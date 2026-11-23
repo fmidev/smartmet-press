@@ -270,11 +270,18 @@ void NFmiDaliWriter::MarkHandled(std::size_t theStart,
 
 void NFmiDaliWriter::DayAndHour(const NFmiMetTime& theTime, int& theDay, int& theHour) const
 {
-  NFmiMetTime now(1);
-  NFmiTime date(theTime.GetYear(), theTime.GetMonth(), theTime.GetDay());
-  NFmiTime today(now.GetYear(), now.GetMonth(), now.GetDay());
-  theDay =
-      static_cast<int>(date.DifferenceInDays(today) - itsProduct.itsEnvironment.GetDayAdvance());
+  // The product day of Dali is the local date of the run time in press.tz (Europe/Helsinki)
+  const NFmiMetTime now(1);
+  theDay = DaliDayOffset(theTime.GetYear(),
+                         theTime.GetMonth(),
+                         theTime.GetDay(),
+                         now.GetYear(),
+                         now.GetMonth(),
+                         now.GetDay(),
+                         now.GetHour(),
+                         now.GetMin(),
+                         "Europe/Helsinki") -
+           static_cast<int>(itsProduct.itsEnvironment.GetDayAdvance());
   theHour = theTime.GetHour();
 }
 
@@ -811,6 +818,10 @@ void NFmiDaliWriter::AddText(Block& theBlock,
     else if (alignment != kLeft)
       notes.push_back("A single line text from a file is left aligned in a textblock");
 
+    if (theText->fInParagraph && theText->fRightJustification)
+      notes.push_back(
+          "qdpress justifies the paragraph (default, no NoJustification); the textblock is "
+          "ragged right");
     if (theText->itsIndent != 0)
       notes.push_back("Indent " + DaliJson::FormatNumber(theText->itsIndent) +
                       " of the first line is not converted");

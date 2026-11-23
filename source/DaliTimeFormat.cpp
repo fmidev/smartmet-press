@@ -10,6 +10,9 @@
 #include "DaliJson.h"
 #include "NFmiPressTime.h"
 
+#include <macgyver/DateTime.h>
+#include <macgyver/LocalDateTime.h>
+#include <macgyver/TimeZoneFactory.h>
 #include <utility>
 
 namespace
@@ -135,6 +138,25 @@ NameStyle StyleOf(const std::string& theToken)
 }
 
 }  // namespace
+
+int DaliDayOffset(int theYear,
+                  int theMonth,
+                  int theDay,
+                  int theNowYear,
+                  int theNowMonth,
+                  int theNowDay,
+                  int theNowHour,
+                  int theNowMinute,
+                  const std::string& theTimeZone)
+{
+  const Fmi::DateTime now(
+      Fmi::Date(theNowYear, static_cast<unsigned>(theNowMonth), static_cast<unsigned>(theNowDay)),
+      Fmi::Hours(theNowHour) + Fmi::Minutes(theNowMinute));
+  const auto zone = Fmi::TimeZoneFactory::instance().time_zone_from_string(theTimeZone);
+  const Fmi::Date productDay = Fmi::LocalDateTime(now, zone).local_time().date();
+  const Fmi::Date date(theYear, static_cast<unsigned>(theMonth), static_cast<unsigned>(theDay));
+  return date - productDay;
+}
 
 std::string DaliFormatLiteral(const std::string& theLatin1Text, DaliCase theCase)
 {
