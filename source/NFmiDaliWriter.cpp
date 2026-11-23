@@ -560,6 +560,8 @@ void NFmiDaliWriter::MakePage()
     auto name = static_cast<std::string>(data->GetName());
     if (std::find(itsDataDirs.begin(), itsDataDirs.end(), name) == itsDataDirs.end())
       itsDataDirs.push_back(name);
+    if (itsGridDataDir.empty() && data->GetData() != nullptr && data->GetData()->IsGrid())
+      itsGridDataDir = name;
   }
 }
 
@@ -794,7 +796,10 @@ Json::Value NFmiDaliWriter::MakeProduct() const
   product["title"] = DaliJson::Latin1ToUtf8(itsProductName + " (converted from " + itsProductName +
                                             ".pre by qdpress -J)");
   product["language"] = itsLanguage;
-  if (!itsDataDirs.empty())
+  // The product producer gives the projection (crs "data"): the first gridded Data
+  if (!itsGridDataDir.empty())
+    product["producer"] = itsProducers.Producer(itsGridDataDir);
+  else if (!itsDataDirs.empty())
     product["producer"] = itsProducers.Producer(itsDataDirs.front());
 
   Json::Value press(Json::objectValue);
@@ -813,7 +818,18 @@ Json::Value NFmiDaliWriter::MakeProduct() const
   product["press"] = press;
 
   Json::Value projection(Json::objectValue);
-  projection["crs"] = "data";
+  if (!itsGridDataDir.empty())
+    projection["crs"] = "data";
+  else
+  {
+    // no gridded data: a fixed CRS whose metres are the page points (the layers do not use it)
+    projection["crs"] = "EPSG:3067";
+    projection["bboxcrs"] = "EPSG:3067";
+    projection["x1"] = 0;
+    projection["y1"] = 0;
+    projection["x2"] = static_cast<Json::Int>(std::ceil(DaliJson::Round(itsPage.Width())));
+    projection["y2"] = static_cast<Json::Int>(std::ceil(DaliJson::Round(itsPage.Height())));
+  }
   if (itsPage.IsValid())
   {
     projection["xsize"] = static_cast<Json::Int>(std::ceil(DaliJson::Round(itsPage.Width())));

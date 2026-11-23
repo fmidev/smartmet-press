@@ -37,6 +37,7 @@
 
 #include <newbase/NFmiEnumConverter.h>
 #include <newbase/NFmiFileSystem.h>
+#include <newbase/NFmiLocationFinder.h>
 
 #include <algorithm>
 #include <cmath>
@@ -876,11 +877,23 @@ bool NFmiDaliWriter::MakeLetterCell(Block& /* theBlock */,
 
   Json::Value miss(Json::objectValue);
   miss["text"] = "";
+  // A missing value goes through the mapping first (NFmiParamMapping::Map of 32700)
+  std::vector<std::pair<double, double>> intervals;
+  for (unsigned long i = 0; i < r.itsMapping->GetSize(); i++)
+    intervals.emplace_back(r.itsMapping->itsMappingIntervals[i].itsBottomValue,
+                           r.itsMapping->itsMappingIntervals[i].itsTopValue);
+  const int missingInterval = DaliMissingInterval(intervals);
+  if (missingInterval >= 0)
+  {
+    const std::string symbol = Str(r.itsMapping->itsMappingIntervals[missingInterval].itsSymbol);
+    miss["text"] = (symbol == "None" ? std::string() : construct(symbol));
+  }
   if (r.itsMissingString != nullptr)
   {
     // NFmiLetterParamRect::WritePS: the Missing text for any value without a mapping
     const std::string m = construct(Str(*r.itsMissingString));
-    miss["text"] = m;
+    if (missingInterval < 0)
+      miss["text"] = m;
     Json::Value entry(Json::objectValue);
     entry["text"] = m;
     texts.append(entry);
@@ -1032,11 +1045,24 @@ bool NFmiDaliWriter::MakeSymbolCell(Block& theBlock, NFmiParamRect* theRect, Tab
     }
     if (scaled)
       theCell.notes.push_back("ScaledSymbol (size by value) is not supported: drawn unscaled");
-    if (r.itsMissingString != nullptr)
-      theCell.notes.push_back("Missing symbol `" +
-                              DaliJson::Latin1ToUtf8(Str(*r.itsMissingString)) +
-                              "` of a single parameter #Symbol is not supported (Dali draws "
-                              "the missing text)");
+    // A missing value: the mapping of 32700 first (NFmiParamMapping::Map), else the Missing
+    // symbol (NFmiSymbolParamRect::WritePS)
+    std::vector<std::pair<double, double>> intervals;
+    for (unsigned long i = 0; i < r.itsMapping->GetSize(); i++)
+      intervals.emplace_back(r.itsMapping->itsMappingIntervals[i].itsBottomValue,
+                             r.itsMapping->itsMappingIntervals[i].itsTopValue);
+    const int missingInterval = DaliMissingInterval(intervals);
+    if (missingInterval >= 0)
+    {
+      const std::string s = Str(r.itsMapping->itsMappingIntervals[missingInterval].itsSymbol);
+      if (s != "None")
+        part.json["missing_symbol"] = name(s);
+    }
+    else if (r.itsMissingString != nullptr)
+    {
+      part.json["missing_symbol"] = name(Str(*r.itsMissingString));
+      theCell.handled.insert("dMissingValueString");
+    }
     part.json["parameter"] = ParamName(r.itsIdentPar);
     part.json["symbols"] = symbols;
     Json::Value miss(Json::objectValue);
@@ -1059,6 +1085,7 @@ bool NFmiDaliWriter::MakeSymbolCell(Block& theBlock, NFmiParamRect* theRect, Tab
     rotate["offset"] = 90;  // NFmiWritePSConcatRotating: 270 - direction counter-clockwise
     // calm: NotRotatingRange [min, max] of the cell value draws the symbol unrotated
     Json::Value calm = theCell.parts[0].json;
+    calm.removeMember("missing_symbol");
     Json::Value rotated = theCell.parts[0].json;
     Json::Value rotSymbols(Json::arrayValue);
     Json::Value skip(Json::objectValue);
@@ -1439,6 +1466,10 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
     std::string name;  // UTF-8
     double lon = 0;
     double lat = 0;
+    double offX = 0;  // locations[].dx/dy: from the regular position in the table
+    double offY = 0;
+    unsigned long ident = 0;
+    std::string defName;  // ISO-8859-1, as in the definition
   };
   std::vector<Station> stations;
   std::vector<std::string> dropped;
@@ -1481,6 +1512,8 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
       }
       Station s;
       s.index = index;
+      s.ident = sp.GetIdent();
+      s.defName = defName;
       s.X = itsPage.X(sp.Point().X());
       s.Y = itsPage.Y(sp.Point().Y());
       s.lon = sp.GetLongitude();
@@ -1634,6 +1667,48 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
                              " stations in " + std::to_string(runs.size()) +
                              " rows/columns): pointgrid (Task 7); the cells are not converted");
     return;
+  }
+
+  // One table: the lines one after another, the spacing of the longest line; a station off the
+  // regular position gets locations[].dx/dy
+  std::sort(runs.begin(),
+            runs.end(),
+            [&](const std::vector<Station>& a, const std::vector<Station>& b)
+            {
+              const double ka = locationsAreColumns ? a.front().Y : a.front().X;
+              const double kb = locationsAreColumns ? b.front().Y : b.front().X;
+              if (std::fabs(ka - kb) > kTolerance)
+                return ka < kb;
+              return (locationsAreColumns ? a.front().X : a.front().Y) <
+                     (locationsAreColumns ? b.front().X : b.front().Y);
+            });
+  double locationSpacing = 1;
+  {
+    std::size_t longest = 0;
+    for (const auto& run : runs)
+      if (run.size() > longest)
+      {
+        longest = run.size();
+        std::vector<double> pos;
+        for (const auto& st : run)
+          pos.push_back(locationsAreColumns ? st.X : st.Y);
+        locationSpacing = Spacing(pos);
+      }
+  }
+  const std::size_t lineCount = runs.size();
+  {
+    std::vector<Station> all;
+    for (const auto& run : runs)
+      for (const auto& st : run)
+        all.push_back(st);
+    for (std::size_t i = 0; i < all.size(); i++)
+    {
+      const double bx = all.front().X + (locationsAreColumns ? i * locationSpacing : 0);
+      const double by = all.front().Y + (locationsAreColumns ? 0 : i * locationSpacing);
+      all[i].offX = DaliJson::Round(all[i].X - bx);
+      all[i].offY = DaliJson::Round(all[i].Y - by);
+    }
+    runs = {all};
   }
 
   // ---- cells
@@ -1816,7 +1891,8 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
   if (param.itsDayChangeText != nullptr)
     theBlock.notes.push_back("DayChangeText is not supported");
 
-  // time groups: the same hour, positions along the time axis an arithmetic progression
+  // time groups: positions along the time axis an arithmetic progression (times.hours gives
+  // every column its own hour)
   auto timeGroups = [&](int theRelHour)
   {
     struct Item
@@ -1825,7 +1901,7 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
       int day = 0;
       int hour = 0;
     };
-    std::map<int, std::vector<Item>> byHour;
+    std::vector<Item> items;
     for (const auto& s : steps)
     {
       Item item;
@@ -1833,21 +1909,20 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
       NFmiMetTime t = s.time;
       t.ChangeByHours(theRelHour);
       DayAndHour(t, item.day, item.hour);
-      byHour[item.hour].push_back(item);
+      items.push_back(item);
     }
     std::vector<std::vector<Item>> result;
-    for (auto& h : byHour)
+    if (diagonal || timeAxis == Axis::None)
     {
-      if (diagonal || timeAxis == Axis::None)
-      {
-        for (const auto& item : h.second)
-          result.push_back({item});
-        continue;
-      }
+      for (const auto& item : items)
+        result.push_back({item});
+    }
+    else
+    {
       std::function<double(const Item&)> pos = [&](const Item& i)
       { return timeAxis == Axis::Vertical ? i.step.dY : i.step.dX; };
       // equal positions (an hour step of 0 with offsets 0) cannot share a table
-      for (auto& run : Progressions<Item>(h.second, pos))
+      for (auto& run : Progressions<Item>(items, pos))
         result.push_back(run);
     }
     std::sort(result.begin(),
@@ -1873,7 +1948,6 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
   int imageCount = 0;
   std::size_t namesDrawn = 0;
   bool timeHeaderNoteGiven = false;
-  bool hiddenHeaders = false;
 
   for (int relHour : relHours)
   {
@@ -1889,7 +1963,7 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
         std::vector<double> stepPos;
         for (const auto& item : tg)
           stepPos.push_back(locationsAreColumns ? item.step.dY : item.step.dX);
-        const double locSpacing = Spacing(locPos);
+        const double locSpacing = locationSpacing;
         const double stepSpacing = Spacing(stepPos);
         const double ox = run.front().X + tg.front().step.dX;
         const double oy = run.front().Y + tg.front().step.dY;
@@ -1964,6 +2038,13 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
             continue;
           }
 
+          if (cell.kind == "time" && !(locationsAreColumns ? rowHeader : columnHeader).isNull())
+          {
+            theBlock.notes.push_back(cell.qid +
+                                     " (time): only one time cell can be the time header; this "
+                                     "one is not reproduced");
+            continue;
+          }
           if (cell.kind == "time")
           {
             // a time header in the location's row (column) offset
@@ -1972,16 +2053,36 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
             header["class"] = cell.timeClass;
             const int l = locs.front();
             const auto& part = cell.parts.front();
+            const auto& st = run[l];
+            // NFmiTimeParamRect::WritePS: the time in the station's local time
+            // (NFmiStationPoint::LocalTime), or Finnish time with FinnishTimezone
+            auto* timeRect = dynamic_cast<NFmiTimeParamRect*>(rect);
+            header["tz"] =
+                (timeRect != nullptr && timeRect->fFinnishTimezone) ? "Europe/Helsinki" : "legacy";
+            if (l != 0)
+              header["tz_location"] = l;
+            if (timeRect != nullptr && !timeRect->fFinnishTimezone)
+            {
+              long wmo = static_cast<long>(st.ident);
+              if (wmo < 1000 && itsProduct.itsNameToLonLat != nullptr)
+                wmo = itsProduct.itsNameToLonLat->FindWmo(NFmiString(st.defName));
+              if (wmo > 1000)
+                theBlock.notes.push_back(
+                    cell.qid + " (time): qdpress takes the local time of " +
+                    DaliJson::Latin1ToUtf8(st.defName) + " from its WMO number " +
+                    std::to_string(wmo) +
+                    "; the header uses the qdpress Finland box / longitude rule (approximation)");
+            }
             if (locationsAreColumns)
             {
-              header["dx"] = DaliJson::Number(l * locSpacing + part.dx);
-              header["dy"] = DaliJson::Number(part.dy);
+              header["dx"] = DaliJson::Number(l * locSpacing + st.offX + part.dx);
+              header["dy"] = DaliJson::Number(st.offY + part.dy);
               rowHeader = header;
             }
             else
             {
-              header["dx"] = DaliJson::Number(part.dx);
-              header["dy"] = DaliJson::Number(l * locSpacing + part.dy);
+              header["dx"] = DaliJson::Number(st.offX + part.dx);
+              header["dy"] = DaliJson::Number(l * locSpacing + st.offY + part.dy);
               columnHeader = header;
             }
             if ((locs.size() > 1 || stps.size() < tg.size()) && !timeHeaderNoteGiven)
@@ -2042,19 +2143,15 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
         if (cellsJson.empty() && rowHeader.isNull() && columnHeader.isNull())
           continue;
 
-        // Dali always draws both headers: an unused one gets a hidden class
+        // a header qdpress does not draw
         if (rowHeader.isNull() || columnHeader.isNull())
         {
-          Json::Value css(Json::objectValue);
-          css["display"] = "none";
-          itsStyles[".hidden"] = css;
-          Json::Value hidden(Json::objectValue);
-          hidden["class"] = "hidden";
+          Json::Value off(Json::objectValue);
+          off["draw"] = false;
           if (rowHeader.isNull())
-            rowHeader = hidden;
+            rowHeader = off;
           if (columnHeader.isNull())
-            columnHeader = hidden;
-          hiddenHeaders = true;
+            columnHeader = off;
         }
 
         Json::Value table(Json::objectValue);
@@ -2070,6 +2167,10 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
           loc["name"] = s.name;
           loc["longitude"] = DaliJson::Round(s.lon, 5);
           loc["latitude"] = DaliJson::Round(s.lat, 5);
+          if (s.offX != 0)
+            loc["dx"] = s.offX;
+          if (s.offY != 0)
+            loc["dy"] = s.offY;
           locations.append(loc);
         }
         table["locations"] = locations;
@@ -2078,7 +2179,18 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
         for (const auto& item : tg)
           days.append(item.day);
         times["days"] = days;
-        times["hour"] = tg.front().hour;
+        bool oneHour = true;
+        for (const auto& item : tg)
+          oneHour = oneHour && item.hour == tg.front().hour;
+        if (oneHour)
+          times["hour"] = tg.front().hour;
+        else
+        {
+          Json::Value hours(Json::arrayValue);
+          for (const auto& item : tg)
+            hours.append(item.hour);
+          times["hours"] = hours;
+        }
         times["localtime"] = (param.fStationsAreLocalTime ? "legacy" : "utc");
         table["times"] = times;
         Json::Value geometry(Json::objectValue);
@@ -2101,26 +2213,30 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
   if (tableCount > 1)
   {
     std::string why;
-    if (runs.size() > 1)
-      why += std::to_string(runs.size()) + " station runs of " + std::to_string(stations.size()) +
-             " stations (not on one regularly spaced row or column)";
     if (diagonal)
-      why += std::string(why.empty() ? "" : "; ") +
-             "the time step moves diagonally (each time its own table)";
+      why += "the time step moves diagonally (each time its own table)";
     else if (timeGroups(0).size() > 1)
-      why += std::string(why.empty() ? "" : "; ") +
-             "times with different hours or irregular steps (a Dali table has one hour and day "
-             "columns)";
+      why += "irregular time steps (the column positions are not equally spaced)";
     if (relHours.size() > 1)
       why += std::string(why.empty() ? "" : "; ") + "cells with their own Hour (a table per hour)";
     theBlock.notes.push_back("The segment needs " + std::to_string(tableCount) +
                              " table layers instead of one: " + why);
   }
-  if (hiddenHeaders)
-    theBlock.notes.push_back(
-        "Dali tables always draw the location and time headers: the "
-        "headers qdpress does not draw have the class `hidden` "
-        "(display: none)");
+  {
+    bool dataDependent = false;
+    for (const auto& d : dropped)
+      dataDependent = dataDependent || d.find("(not in the data)") != std::string::npos;
+    for (std::size_t i = 0; i < rects; i++)
+      for (const auto& note : cells[i].notes)
+        dataDependent = dataDependent || note.find("is not in the data") != std::string::npos;
+    if (dataDependent)
+      theBlock.notes.push_back(
+          "Stations or parameters absent from the data at conversion time are omitted from the "
+          "table (qdpress draws nothing for them); convert again with complete data");
+  }
+  if (lineCount > 1)
+    theBlock.notes.push_back("Stations on " + std::to_string(lineCount) +
+                             " lines (blocks or gaps): one table with locations[].dx/dy");
   if (!names.empty() && namesDrawn < stations.size())
     theBlock.notes.push_back("Station names not placed (no table with the first time step)");
 

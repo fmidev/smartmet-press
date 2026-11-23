@@ -285,3 +285,26 @@ BOOST_AUTO_TEST_CASE(season_variables)
   BOOST_CHECK_CLOSE(vars.at("$#H"), 0.04, 1e-9);
   BOOST_CHECK_EQUAL(vars.at("$#R"), 2);
 }
+
+// A missing value (32700) is mapped like any value: "Mapping = -100 32700 \\260C",
+// "Mapping = 100 32700 puuttuva"
+BOOST_AUTO_TEST_CASE(missing_value_mapping)
+{
+  const double eps = 0.00001;
+  std::vector<std::pair<double, double>> intervals = {{-100 - eps, 32700 + eps}};
+  BOOST_CHECK_EQUAL(DaliMissingInterval(intervals), 0);
+  intervals = {{0 - eps, 50 + eps}, {50 - eps, 100 + eps}, {100 - eps, 32700 + eps}};
+  BOOST_CHECK_EQUAL(DaliMissingInterval(intervals), 2);
+  intervals = {{32700 - eps, 32700 + eps}};
+  BOOST_CHECK_EQUAL(DaliMissingInterval(intervals), 0);
+  intervals = {{1 - eps, 3 + eps}, {21 - eps, 92 + eps}};
+  BOOST_CHECK_EQUAL(DaliMissingInterval(intervals), -1);
+
+  // the same as NFmiParamMapping::Map(32700)
+  NFmiParamMapping mapping;
+  mapping.AddMappingInterval(0 - eps, 50 + eps, NFmiString("a"));
+  mapping.AddMappingInterval(100 - eps, 32700 + eps, NFmiString("puuttuva"));
+  const NFmiString* s = mapping.Map(32700);
+  BOOST_REQUIRE(s != nullptr);
+  BOOST_CHECK_EQUAL(std::string(static_cast<const char*>(*s)), "puuttuva");
+}

@@ -65,6 +65,10 @@ struct DaliRange
 // kDaliRangeEpsilon.
 DaliRange DaliMappingRange(double theBottom, double theTop);
 
+// qdpress maps a missing value (32700) through the Mapping like any value
+// (NFmiParamMapping::Map): the index of the first interval [bottom, top] containing 32700, or -1
+int DaliMissingInterval(const std::vector<std::pair<double, double>>& theIntervals);
+
 // An inclusive qdpress range without epsilon (CMYKMapping/RGBMapping: min <= value <= max)
 DaliRange DaliInclusiveRange(double theMin, double theMax);
 

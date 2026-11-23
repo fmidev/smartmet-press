@@ -234,6 +234,14 @@ DaliRange DaliMappingRange(double theBottom, double theTop)
   return range;
 }
 
+int DaliMissingInterval(const std::vector<std::pair<double, double>>& theIntervals)
+{
+  for (std::size_t i = 0; i < theIntervals.size(); i++)
+    if (kMissing >= theIntervals[i].first && kMissing <= theIntervals[i].second)
+      return static_cast<int>(i);
+  return -1;
+}
+
 DaliRange DaliInclusiveRange(double theMin, double theMax)
 {
   DaliRange range;

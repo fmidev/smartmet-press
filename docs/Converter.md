@@ -35,10 +35,13 @@ host with production runs, point `press::outpath`, `press::logpath`, `press::tmp
 - **Page.** `BoundingBox`/`AlueRajaus` (or `GifRectangle`) gives `press.page` `{width, height,
   unit: "pt"}`; without it the `%%BoundingBox` of the `PageSize` start EPS file
   (`<incpath>/startEps*.ps`) is used. Page coordinates: `X = x - bx1`, `Y = by2 - y`.
-  `projection` is `{crs: "data", xsize, ysize}` with the page size rounded up.
+  `projection` is `{crs: "data", xsize, ysize}` with the page size rounded up (see Product for products
+  without gridded data).
 - **`press` block.** `compat: "qdpress"`, `tz: "Europe/Helsinki"`, `decimal_separator: ","`,
   `zero_sign: true`, `page`.
-- **Product.** `language` (from `Language`), `producer` (from the first `Data`), `title`.
+- **Product.** `language` (from `Language`), `producer` (from the first gridded `Data`, else the
+  first `Data`), `title`. Without gridded data the projection is a fixed `EPSG:3067` box of the
+  page size instead of `crs: "data"` (point data has no area).
 - **Top level objects.** Every top level `#Segment`, `#Text`, `#TimeText`, `#AnalysisTime`,
   `#ComputerTime`, `#NameDay`, `#ColumnText`, `#SubImage`, `#FixedSymbol`,
   `#FixedSymbolLocations`, `#Map` and `Background` becomes a group in the single view `page`:
@@ -109,15 +112,16 @@ host with production runs, point `press::outpath`, `press::logpath`, `press::tmp
     draw (not in the data, `Tyhjä`/`None` placeholders, backup stations) is left out and listed.
     The location `name` is the name qdpress prints (point data name, `StationNewNaming`).
   - **Times**: the segment time steps (`TimeSeries`/`TimeTableRelative`/`TimeTable`) as
-    `times.days` (day offsets from the product day, `DayAndHour`) and `hour`; `localtime` is
-    `legacy` with `UseStationsLocalTime`, else `utc`.
-  - **Geometry**: the stations form rows (or columns, `transpose`) when they are on one line with
-    equal spacing, the times the other axis (equal spacing in page points). A table starts at the
-    first drawn station and time; `row_height`/`column_width` are the steps in points. A
-    segment that cannot be one Dali table is split into several table layers, and the report
-    says why: stations on several rows/columns, times with different hours (a Dali table has day
-    columns of one hour; e.g. 6-hourly steps give a table per hour of the day), cells with an own
-    `Hour` (a table per hour), a diagonal time step. Segments with stations placed one by one
+    `times.days` (day offsets from the product day, `DayAndHour`) and `hour`, or `hours` (one
+    per column) when the steps are sub-daily; `localtime` is `legacy` with
+    `UseStationsLocalTime`, else `utc`.
+  - **Geometry**: one table per segment. The stations are the rows (or columns, `transpose`,
+    when the time step moves down) one line after another; the spacing is that of the longest
+    line, and a station off its regular position (station blocks, gaps) gets `locations[].dx/dy`.
+    The times are the other axis (equally spaced in page points). The table starts at the first
+    drawn station and time; `row_height`/`column_width` are the steps in points. Only a
+    diagonal or irregular time step or cells with an own `Hour` still split a segment into
+    several tables (reported with the reason). Segments with stations placed one by one
     (fewer than 1.5 stations per row/column) and map placed stations (`PlaceOnMap`,
     `StationNameOnMap`, `StationLonLat`, matrices, `#Map`) are `pointgrid` (Task 7), area
     operations and `#ExtremePlace` `extreme` (Task 8), level tables are reported.
@@ -137,7 +141,9 @@ host with production runs, point `press::outpath`, `press::logpath`, `press::tmp
     - `#Letter` (and a `#Number` with `Mapping`) → `text` with `texts[]` from the mapping (`None`
       → empty text); the `Missing` text is the missing text and a last catch-all entry.
     - `#Symbol` → `symbol` with `symbols[]` from `Mapping` (`None` → an entry without a
-      symbol); `#RotatingSymbol`/`#WindDirection` → a rotated symbol cell (`rotate` by the
+      symbol); a missing value is mapped like qdpress: the first Mapping interval containing
+      32700 (e.g. `Mapping = 100 32700 puuttuva`) gives `missing_symbol`, else the `Missing`
+      symbol; for text cells the mapped text of 32700 (e.g. `-100 32700 °C`) is `missing.text`; `#RotatingSymbol`/`#WindDirection` → a rotated symbol cell (`rotate` by the
       second parameter, offset 90: the definition symbol points west and qdpress rotates
       `270 - direction`) plus an unrotated cell for the `NotRotatingRange` values.
     - `#Symbol` with `MultiParams`/`MultiMapping` → `multisymbol`: the parameters and the rules
@@ -150,7 +156,11 @@ host with production runs, point `press::outpath`, `press::logpath`, `press::tmp
       it with `table`; rows of the definition itself are inline `rules`.
     - `#FixedSymbol` in `#Parameters` → an `image` layer per drawn station and time.
     - `#Time` in `#Parameters` → the time header of the table (one location's time, offset to
-      its row/column), format as in time texts.
+      its row/column), format as in time texts, header `tz: "legacy"` (qdpress
+      `NFmiStationPoint::LocalTime`: Finnish time inside the Finland box, else the longitude
+      offset) or `"Europe/Helsinki"` with `FinnishTimezone`, `tz_location` the drawn station.
+      qdpress uses the WMO number table for stations with a WMO number: reported as an
+      approximation. Only one time cell per table can be the header.
     - Mapping ranges: qdpress maps `lo - 1e-5 <= v <= hi + 1e-5`; Dali `symbols`/`texts` are
       `lolimit <= v < hilimit`: an integral single value is `value`, else `lolimit` is the
       limit (integral) or qdpress's bottom, `hilimit` the upper limit + 0.001 (below the data
@@ -163,11 +173,12 @@ host with production runs, point `press::outpath`, `press::logpath`, `press::tmp
     - A parameter that is not in the segment data is drawn by qdpress as nothing: no cell.
   - **Station names** (`#StationName`) are the location header (the row header, or the column
     header when transposed) of the tables with the first time step; further `#StationName`s are
-    `name` cells. Dali always draws both headers: one qdpress does not draw gets the class
-    `hidden` (`display: none`).
+    `name` cells. A header qdpress does not draw has `draw: false`.
+  - Stations or parameters absent from the data at conversion time are left out (qdpress draws
+    nothing for them); the segment report says so.
   - Not converted, listed per cell or segment: storage, ValueFactor, Rounding, intervals,
-    probability, PrimaryData, DistanceCheck, ZeroWithMinus, DetachSign, ScaledSymbol, a
-    `Missing` symbol of a single parameter `#Symbol`, `#Text` in `#Parameters`, `#SunTime`,
+    probability, PrimaryData, DistanceCheck, ZeroWithMinus, DetachSign, ScaledSymbol,
+    `#Text` in `#Parameters`, `#SunTime`,
     `#ExtremeTime` (Task 8), text MultiMapping, `ModifyTextBySeason`, `PlaceMoveAlternating`,
     `AlternatingSizeFactor`, `RotatingAngle`, `VerticalLongitude`, `WeightedMean`.
 - **Fonts.** `data/converter/fonts.json` maps the PostScript font names of the definitions to CSS
@@ -263,7 +274,7 @@ pointed to scratch directories.
 `make test` builds qdpress and runs the Boost.Test unit tests in `test/`: the printf to number
 format translation (with the printed values compared to qdpress's), the Mapping and colour
 ranges (every value 0.01 apart from -6 to 110 maps like `NFmiParamMapping::Map`), MultiMapping
-row parsing and `when` entries, the season variables (`DaliCellsTest`); JSON escaping and
+row parsing and `when` entries, the season variables, missing values through the Mapping (`DaliCellsTest`); JSON escaping and
 ISO-8859-1 to UTF-8 (`DaliJsonTest`), the page transform, the producer table with both path
 prefixes, the alias table and the keyword scanner (`DaliWriterTest`), the time format translator
 table, the format masks, the text baseline, PostScript text decoding, colours, the font table and

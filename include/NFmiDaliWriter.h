@@ -333,6 +333,7 @@ class NFmiDaliWriter
   std::set<std::string> itsAssets;  // asset manifest lines
   std::size_t itsLayerCount = 0;    // converted layers
   std::vector<std::string> itsDataDirs;
+  std::string itsGridDataDir;  // the first gridded Data (the product producer)
   std::string itsLanguage;
   std::vector<std::string> itsNotes;  // product level report notes
 
