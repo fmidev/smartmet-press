@@ -1,5 +1,5 @@
 {
- "comment": "qdpress -J: matplotlib graph partials (partials/bin/do_fractile_graphs, do_month_precipitation_bars, do_year_precipitation_bars) -> Dali chart layers. 'partials' maps the EPS base name to a template and the location (coordinates of the climate data points and stations used by the scripts); a chart occupies the image rectangle, its plot area the matplotlib axes fractions.",
+ "comment": "qdpress -J: matplotlib graph partials (partials/bin/do_fractile_graphs, do_month_precipitation_bars, do_year_precipitation_bars) -> Dali chart layers. 'partials' maps the EPS base name to a template and the location (coordinates of the climate data points, and fmisid of the observation station used by the scripts); a chart occupies the image rectangle, its plot area the matplotlib axes fractions. The observation series (producers opendata_daily and daily) read the station location.fmisid from the observation engine, the climate series read querydata at the location longitude and latitude.",
  "styles": {
   ".chart_tmax": {
    "stroke": "#ED1C24",
@@ -49,7 +49,7 @@
  },
  "templates": {
   "fractiles": {
-   "comment": "plot_fractiles: figure 1.575 x 1 in, axes [0.1, 0.18, 0.89, 0.78]; the daily minimum and maximum of the month (opendata_daily, which is not querydata: producer opendata_daily needs a data job) and the 1991-2020 normals",
+   "comment": "plot_fractiles: figure 1.575 x 1 in, axes [0.1, 0.18, 0.89, 0.78]; the daily minimum and maximum of the month (station type opendata_daily of the station location.fmisid) and the 1991-2020 normals (climate_suomi_point at the location longitude and latitude); source: partials/bin/do_fractile_graphs arrays FMISIDS_FOR_OBSERVATIONS, LATLONS_FOR_CLIMATE_DATA and OUTPUTNAMES",
    "axes": [
     0.1,
     0.18,
@@ -58,7 +58,7 @@
    ],
    "period": {
     "from": {
-     "day": -31
+     "months": -1
     },
     "to": {
      "day": -1
@@ -69,16 +69,12 @@
      "type": "line",
      "producer": "opendata_daily",
      "parameter": "MaximumTemperature",
-     "hour": 0,
-     "localtime": "utc",
      "class": "chart_tmax"
     },
     {
      "type": "line",
      "producer": "opendata_daily",
      "parameter": "MinimumTemperature",
-     "hour": 0,
-     "localtime": "utc",
      "class": "chart_tmin"
     },
     {
@@ -151,6 +147,7 @@
    },
    "y_axis": {
     "max_ticks": 7,
+    "label_every": 2,
     "format": {
      "precision": 0
     },
@@ -166,16 +163,16 @@
    },
    "title": {
     "format": "%~B %Y",
+    "range_format": "%~B",
     "dy": -4.9,
     "class": "chart_title"
    },
    "notes": [
-    "the period is the last 31 days (plot_fractiles: one month back from the run day)",
-    "matplotlib labels every other y tick and titles a period over two months 'first month - last month year' (milestone-5 gaps 8, 9)"
+    "the period is one calendar month back from the run day to the day before it (plot_fractiles: date -d '1 month ago' to now)"
    ]
   },
   "month_precipitation": {
-   "comment": "plot_month_precipitation_bars: figure 1.8 x 0.8 in, axes [0.1, 0.18, 0.89, 0.78]; daily precipitation of the last month (havy daily06, trace -1 as 0)",
+   "comment": "plot_month_precipitation_bars: figure 1.8 x 0.8 in, axes [0.1, 0.18, 0.89, 0.78]; daily precipitation rrday of the last month (station type daily of the station location.fmisid, trace -1 as 0); source: partials/bin/do_month_precipitation_bars arrays FMISIDS and OUTPUTNAMES",
    "axes": [
     0.1,
     0.18,
@@ -184,19 +181,17 @@
    ],
    "period": {
     "from": {
-     "day": -30
+     "months": -1
     },
     "to": {
-     "day": -2
+     "day": -1
     }
    },
    "series": [
     {
      "type": "bar",
-     "producer": "havy_suomi_daily06",
-     "parameter": "Precipitation24h",
-     "hour": 0,
-     "localtime": "utc",
+     "producer": "daily",
+     "parameter": "rrday",
      "class": "chart_rain",
      "width": 0.9,
      "min_value": 0
@@ -210,6 +205,7 @@
    },
    "y_axis": {
     "max_ticks": 6,
+    "label_every": 2,
     "format": {
      "precision": 0
     },
@@ -225,16 +221,16 @@
    },
    "title": {
     "format": "%~B %Y",
+    "range_format": "%~B",
     "dy": -2.1,
     "class": "chart_title"
    },
    "notes": [
-    "the production graph reads the daily sums of the opendata 'daily' station type (rrday); the chart reads havy daily06 Precipitation24h at the chart location",
-    "matplotlib labels every other y tick and titles a period over two months 'first month - last month year' (milestone-5 gaps 8, 9)"
+    "the period is one calendar month back from the run day to the day before it (plot_month_precipitation_bars: date -d '1 month ago' to now)"
    ]
   },
   "year_precipitation": {
-   "comment": "plot_year_precipitation_bars: figure 1.8 x 0.8 in, axes [0.1, 0.18, 0.89, 0.78]; monthly precipitation sums of the last year (rrmon), nan and trace as 0",
+   "comment": "plot_year_precipitation_bars: figure 1.8 x 0.8 in, axes [0.1, 0.18, 0.89, 0.78]; monthly precipitation sums rrmon of the last year (station type opendata_daily of the station location.fmisid), nan and trace as 0; source: partials/bin/do_year_precipitation_bars arrays FMISIDS and OUTPUTNAMES",
    "axes": [
     0.1,
     0.18,
@@ -243,7 +239,8 @@
    ],
    "period": {
     "from": {
-     "day": -365
+     "month_start": true,
+     "months": -11
     },
     "to": {
      "day": 0
@@ -253,19 +250,13 @@
    "series": [
     {
      "type": "bar",
-     "producer": "havy_suomi_daily06",
-     "parameter": "Precipitation24h",
-     "hour": 6,
-     "localtime": "utc",
+     "producer": "opendata_daily",
+     "parameter": "rrmon",
      "class": "chart_rain",
      "width": 0.9,
      "min_value": 0,
      "aggregate": {
       "function": "sum",
-      "hours": [
-       0,
-       23
-      ],
       "allow_missing": true
      }
     }
@@ -290,12 +281,13 @@
    },
    "title": {
     "format": "%Y",
+    "range_format": "%Y",
     "dy": -2.1,
     "class": "chart_title"
    },
    "notes": [
-    "the production graph reads the monthly sums (rrmon) of opendata_daily; the chart sums havy daily06 Precipitation24h per month",
-    "matplotlib month labels are three letters (Tam, Jan) and the title is 'first year - last year'"
+    "the period is the 12 calendar months ending with the run month: the monthly values rrmon are stamped at the month start (production: one year back to now)",
+    "matplotlib month labels are three letters (Tam, Jan)"
    ]
   }
  },
@@ -305,7 +297,8 @@
    "location": {
     "name": "Helsinki Kaisaniemi",
     "longitude": 24.9446,
-    "latitude": 60.1752
+    "latitude": 60.1752,
+    "fmisid": 100971
    },
    "language": "fi"
   },
@@ -314,7 +307,8 @@
    "location": {
     "name": "Joensuu",
     "longitude": 29.7631607,
-    "latitude": 62.601181
+    "latitude": 62.601181,
+    "fmisid": 101632
    },
    "language": "fi"
   },
@@ -323,7 +317,8 @@
    "location": {
     "name": "Lahti",
     "longitude": 25.6615105,
-    "latitude": 60.9826698
+    "latitude": 60.9826698,
+    "fmisid": 104796
    },
    "language": "fi"
   },
@@ -332,7 +327,8 @@
    "location": {
     "name": "Vaasa",
     "longitude": 21.6157703,
-    "latitude": 63.0960007
+    "latitude": 63.0960007,
+    "fmisid": 101485
    },
    "language": "fi"
   },
@@ -341,7 +337,8 @@
    "location": {
     "name": "Kruunupyy lentoasema",
     "longitude": 23.1392193,
-    "latitude": 63.7206802
+    "latitude": 63.7206802,
+    "fmisid": 101662
    },
    "language": "fi"
   },
@@ -350,7 +347,8 @@
    "location": {
     "name": "Jokioinen",
     "longitude": 23.4800396,
-    "latitude": 60.8016205
+    "latitude": 60.8016205,
+    "fmisid": 101104
    },
    "language": "fi"
   },
@@ -359,7 +357,8 @@
    "location": {
     "name": "Vieremä Kaarakkala",
     "longitude": 27.0166702,
-    "latitude": 63.75
+    "latitude": 63.75,
+    "fmisid": 101726
    },
    "language": "fi"
   },
@@ -368,7 +367,8 @@
    "location": {
     "name": "Rautavaara",
     "longitude": 28.2999992,
-    "latitude": 63.4833298
+    "latitude": 63.4833298,
+    "fmisid": 101603
    },
    "language": "fi"
   },
@@ -377,7 +377,8 @@
    "location": {
     "name": "Maaninka",
     "longitude": 27.2999992,
-    "latitude": 63.1500015
+    "latitude": 63.1500015,
+    "fmisid": 101572
    },
    "language": "fi"
   },
@@ -386,7 +387,8 @@
    "location": {
     "name": "Kuusamo lentoasema",
     "longitude": 29.22716,
-    "latitude": 65.99334
+    "latitude": 65.99334,
+    "fmisid": 101886
    },
    "language": "fi"
   },
@@ -395,7 +397,8 @@
    "location": {
     "name": "Hämeenlinna",
     "longitude": 25.0421,
-    "latitude": 61.0537
+    "latitude": 61.0537,
+    "fmisid": 101154
    },
    "language": "fi"
   },
@@ -404,7 +407,8 @@
    "location": {
     "name": "Heinola",
     "longitude": 26.0527,
-    "latitude": 61.1998
+    "latitude": 61.1998,
+    "fmisid": 101196
    },
    "language": "fi"
   },
@@ -413,7 +417,8 @@
    "location": {
     "name": "Jyväskylä",
     "longitude": 25.7608,
-    "latitude": 62.2419
+    "latitude": 62.2419,
+    "fmisid": 137208
    },
    "language": "fi"
   },
@@ -422,7 +427,8 @@
    "location": {
     "name": "Lappeenranta lentoasema",
     "longitude": 28.1836,
-    "latitude": 61.0517
+    "latitude": 61.0517,
+    "fmisid": 101237
    },
    "language": "fi"
   },
@@ -431,7 +437,8 @@
    "location": {
     "name": "Kuopio lentoasema",
     "longitude": 27.656,
-    "latitude": 62.8916
+    "latitude": 62.8916,
+    "fmisid": 101570
    },
    "language": "fi"
   },
@@ -440,7 +447,8 @@
    "location": {
     "name": "Kajaani",
     "longitude": 27.675,
-    "latitude": 64.2812
+    "latitude": 64.2812,
+    "fmisid": 101725
    },
    "language": "fi"
   },
@@ -449,17 +457,19 @@
    "location": {
     "name": "Teuva",
     "longitude": 21.733,
-    "latitude": 62.483
+    "latitude": 62.483,
+    "fmisid": 101262
    },
    "language": "sv",
-   "note": "Teuva (fmisid 101262) is not in the daily06 snapshot: Name2LongLat coordinates"
+   "note": "Teuva (fmisid 101262): Name2LongLat coordinates"
   },
   "month_precipitation_kokkola": {
    "template": "month_precipitation",
    "location": {
     "name": "Toholampi",
     "longitude": 24.1632,
-    "latitude": 63.8213
+    "latitude": 63.8213,
+    "fmisid": 101689
    },
    "language": "fi"
   },
@@ -468,7 +478,8 @@
    "location": {
     "name": "Helsinki Kaisaniemi",
     "longitude": 24.9446,
-    "latitude": 60.1752
+    "latitude": 60.1752,
+    "fmisid": 100971
    },
    "language": "fi"
   },
@@ -477,7 +488,8 @@
    "location": {
     "name": "Lahti",
     "longitude": 25.6615105,
-    "latitude": 60.9826698
+    "latitude": 60.9826698,
+    "fmisid": 104796
    },
    "language": "fi"
   },
@@ -486,7 +498,8 @@
    "location": {
     "name": "Joensuu Linnunlahti",
     "longitude": 29.7631607,
-    "latitude": 62.601181
+    "latitude": 62.601181,
+    "fmisid": 101632
    },
    "language": "fi"
   },
@@ -495,7 +508,8 @@
    "location": {
     "name": "Kuusamo Kiutaköngäs",
     "longitude": 29.3119,
-    "latitude": 66.37
+    "latitude": 66.37,
+    "fmisid": 101887
    },
    "language": "fi"
   },
@@ -504,7 +518,8 @@
    "location": {
     "name": "Jokioinen",
     "longitude": 23.4800396,
-    "latitude": 60.8016205
+    "latitude": 60.8016205,
+    "fmisid": 101104
    },
    "language": "fi"
   },
@@ -513,7 +528,8 @@
    "location": {
     "name": "Vieremä Kaarakkala",
     "longitude": 27.0166702,
-    "latitude": 63.75
+    "latitude": 63.75,
+    "fmisid": 101726
    },
    "language": "fi"
   },
@@ -522,7 +538,8 @@
    "location": {
     "name": "Rautavaara",
     "longitude": 28.2999992,
-    "latitude": 63.4833298
+    "latitude": 63.4833298,
+    "fmisid": 101603
    },
    "language": "fi"
   },
@@ -531,7 +548,8 @@
    "location": {
     "name": "Maaninka",
     "longitude": 27.2999992,
-    "latitude": 63.1500015
+    "latitude": 63.1500015,
+    "fmisid": 101572
    },
    "language": "fi"
   },
@@ -540,7 +558,8 @@
    "location": {
     "name": "Hämeenlinna",
     "longitude": 25.0421,
-    "latitude": 61.0537
+    "latitude": 61.0537,
+    "fmisid": 101154
    },
    "language": "fi"
   },
@@ -549,7 +568,8 @@
    "location": {
     "name": "Heinola",
     "longitude": 26.0527,
-    "latitude": 61.1998
+    "latitude": 61.1998,
+    "fmisid": 101196
    },
    "language": "fi"
   },
@@ -558,7 +578,8 @@
    "location": {
     "name": "Jyväskylä",
     "longitude": 25.7608,
-    "latitude": 62.2419
+    "latitude": 62.2419,
+    "fmisid": 137208
    },
    "language": "fi"
   },
@@ -567,7 +588,8 @@
    "location": {
     "name": "Lappeenranta lentokenttä",
     "longitude": 28.1836,
-    "latitude": 61.0517
+    "latitude": 61.0517,
+    "fmisid": 101237
    },
    "language": "fi"
   },
@@ -576,7 +598,8 @@
    "location": {
     "name": "Kuopio Savilahti",
     "longitude": 27.6333,
-    "latitude": 62.8926
+    "latitude": 62.8926,
+    "fmisid": 101586
    },
    "language": "fi"
   },
@@ -585,7 +608,8 @@
    "location": {
     "name": "Kajaani",
     "longitude": 27.7301,
-    "latitude": 64.2211
+    "latitude": 64.2211,
+    "fmisid": 101742
    },
    "language": "fi",
    "note": "Kajaani Petäisenniska (fmisid 101742) has no coordinates in the data: Name2LongLat Kajaani"
@@ -595,17 +619,19 @@
    "location": {
     "name": "Teuva",
     "longitude": 21.733,
-    "latitude": 62.483
+    "latitude": 62.483,
+    "fmisid": 101262
    },
    "language": "sv",
-   "note": "Teuva (fmisid 101262) is not in the daily06 snapshot: Name2LongLat coordinates"
+   "note": "Teuva (fmisid 101262): Name2LongLat coordinates"
   },
   "year_precipitation_kokkola": {
    "template": "year_precipitation",
    "location": {
     "name": "Toholampi",
     "longitude": 24.1632,
-    "latitude": 63.8213
+    "latitude": 63.8213,
+    "fmisid": 101689
    },
    "language": "fi"
   }

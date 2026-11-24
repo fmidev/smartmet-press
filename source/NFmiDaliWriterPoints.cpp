@@ -804,9 +804,29 @@ bool NFmiDaliWriter::AddChart(Block& theBlock,
   layer["location"] = partial["location"];
   if (partial["language"].asString() != itsLanguage && !partial["language"].asString().empty())
     layer["language"] = partial["language"];
-  for (const auto* key : {"period", "series", "x_axis", "y_axis", "grid", "frame", "title"})
+  for (const auto* key : {"period", "x_axis", "y_axis", "grid", "frame", "title"})
     if (tmpl.isMember(key))
       layer[key] = tmpl[key];
+
+  // The series of the observation station types read the station location.fmisid. Without it
+  // the chart keeps the series of the other producers (a chart with an observation series and no
+  // fmisid would not load at all)
+  const bool has_fmisid = partial["location"].isMember("fmisid");
+  Json::Value series(Json::arrayValue);
+  for (const auto& s : tmpl["series"])
+  {
+    const auto producer = s["producer"].asString();
+    if (!has_fmisid && (producer == "opendata_daily" || producer == "daily"))
+      continue;
+    series.append(s);
+  }
+  if (series.empty())
+  {
+    theBlock.notes.push_back(theGroup.qid + "_chart: partial " + name +
+                             " has no fmisid and no other series: converted as an image");
+    return false;
+  }
+  layer["series"] = series;
 
   for (const auto& selector : charts["styles"].getMemberNames())
     itsStyles[selector] = charts["styles"][selector];
@@ -820,13 +840,7 @@ bool NFmiDaliWriter::AddChart(Block& theBlock,
     theBlock.notes.push_back(qid + ": " + note.asString());
   if (partial.isMember("note"))
     theBlock.notes.push_back(qid + ": " + partial["note"].asString());
-  for (const auto& series : tmpl["series"])
-    if (series["producer"].asString() == "opendata_daily")
-    {
-      theBlock.notes.push_back(qid +
-                               ": producer opendata_daily (daily observations) is not querydata; "
-                               "it needs a data job");
-      break;
-    }
+  if (!has_fmisid)
+    theBlock.notes.push_back(qid + ": partial " + name + " has no fmisid");
   return true;
 }
