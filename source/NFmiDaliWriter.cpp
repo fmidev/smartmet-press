@@ -22,7 +22,9 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
@@ -993,32 +995,42 @@ Json::Value NFmiDaliWriter::MakeProduct() const
     product["defs"]["styles"] = styles;
   }
 
-  Json::Value layers(Json::arrayValue);
-  for (const auto& block : itsBlocks)
+  // Live partial views (and their clip paths and includes)
+  if (!itsRefs.empty())
   {
-    if (block.kind.empty())
-      continue;
+    Json::Value refs(Json::objectValue);
+    for (const auto& ref : itsRefs)
+      refs[ref.first] = ref.second;
+    product["refs"] = refs;
+  }
+  if (!itsDefsLayers.empty())
+    product["defs"]["layers"] = itsDefsLayers;
+
+  // The group of (a part of) a block
+  auto makeGroup =
+      [](const Block& theBlock, const std::string& theQid, const Json::Value& theLayers)
+  {
     Json::Value layer(Json::objectValue);
     layer["layer_type"] = "tag";
     layer["tag"] = "g";
-    layer["qid"] = block.qid;
+    layer["qid"] = theQid;
     Json::Value attributes(Json::objectValue);
-    attributes["transform"] = DaliJson::Translate(block.x, block.y);
+    attributes["transform"] = DaliJson::Translate(theBlock.x, theBlock.y);
     layer["attributes"] = attributes;
-    const auto conditions = DaliConditionJson(block.conditions);
+    const auto conditions = DaliConditionJson(theBlock.conditions);
     if (conditions.empty())
-      layer["layers"] = block.layers;
+      layer["layers"] = theLayers;
     else
     {
       // one Dali condition per group: further ones on nested groups
       layer["condition"] = conditions.front();
-      Json::Value inner = block.layers;
+      Json::Value inner = theLayers;
       for (std::size_t i = conditions.size() - 1; i > 0; i--)
       {
         Json::Value group(Json::objectValue);
         group["layer_type"] = "tag";
         group["tag"] = "g";
-        group["qid"] = block.qid + "_condition_" + std::to_string(i);
+        group["qid"] = theQid + "_condition_" + std::to_string(i);
         group["condition"] = conditions[i];
         group["layers"] = inner;
         inner = Json::Value(Json::arrayValue);
@@ -1026,14 +1038,61 @@ Json::Value NFmiDaliWriter::MakeProduct() const
       }
       layer["layers"] = inner;
     }
-    layers.append(layer);
-  }
+    return layer;
+  };
 
-  Json::Value view(Json::objectValue);
-  view["qid"] = "page";
-  view["layers"] = layers;
+  // The page is one view, split at the live partial views so that each keeps its place in the
+  // drawing order: page, partial, page_2, ...
   Json::Value views(Json::arrayValue);
-  views.append(view);
+  Json::Value layers(Json::arrayValue);
+  std::size_t pages = 0;
+  auto flushPage = [&]()
+  {
+    if (layers.empty())
+      return;
+    Json::Value view(Json::objectValue);
+    view["qid"] = (pages == 0 ? std::string("page") : "page_" + std::to_string(pages + 1));
+    view["layers"] = layers;
+    views.append(view);
+    layers = Json::Value(Json::arrayValue);
+    ++pages;
+  };
+
+  for (const auto& block : itsBlocks)
+  {
+    if (block.kind.empty())
+      continue;
+    if (block.views.empty())
+    {
+      layers.append(makeGroup(block, block.qid, block.layers));
+      continue;
+    }
+    Json::ArrayIndex from = 0;
+    std::size_t part = 0;
+    auto chunk = [&](Json::ArrayIndex theEnd)
+    {
+      Json::Value part_layers(Json::arrayValue);
+      for (Json::ArrayIndex i = from; i < theEnd; i++)
+        part_layers.append(block.layers[i]);
+      from = theEnd;
+      if (part_layers.empty())
+        return;
+      layers.append(
+          makeGroup(block,
+                    part == 0 ? block.qid : block.qid + "_part_" + std::to_string(part + 1),
+                    part_layers));
+      ++part;
+    };
+    for (const auto& view : block.views)
+    {
+      chunk(view.first);
+      flushPage();
+      views.append(view.second);
+    }
+    chunk(block.layers.size());
+  }
+  flushPage();
+
   product["views"] = views;
   return product;
 }
@@ -1250,6 +1309,59 @@ std::string NFmiDaliWriter::MakeReport() const
 
   out << ConditionsReport();
 
+  // What the server must provide for the product
+  std::set<std::string> producers;
+  std::set<std::string> texts;
+  std::set<std::string> views;
+  const Json::Value product = MakeProduct();
+  std::function<void(const Json::Value&)> walk = [&](const Json::Value& theValue)
+  {
+    if (theValue.isObject())
+    {
+      const auto& producer = theValue["producer"];
+      if (producer.isString() && producer.asString().rfind("ref:", 0) != 0)
+        producers.insert(producer.asString());
+      if (theValue["layer_type"].asString() == "textblock" && theValue["source"].isString())
+        texts.insert(theValue["source"].asString());
+      // a live partial without a Dali view stays an image of the live file
+      if (theValue["layer_type"].asString() == "image" && theValue["symbol"].isString() &&
+          theValue["symbol"].asString().rfind("converted/partials/", 0) == 0)
+        views.insert("symbols/" + theValue["symbol"].asString() + ".svg");
+      for (const auto& name : theValue.getMemberNames())
+        walk(theValue[name]);
+    }
+    else if (theValue.isArray())
+      for (const auto& v : theValue)
+        walk(v);
+  };
+  walk(product);
+  for (const auto& ref : itsRefs)
+  {
+    views.insert("layers/" + ref.second.substr(5));  // "json:"
+    // the producers of the view (partials.json)
+    for (const auto& group : {"views", "stamped"})
+      for (const auto& entry : itsPartials[group])
+        if (entry["view"].asString() + ".json" == ref.second.substr(5))
+          for (const auto& p : entry["producers"])
+            producers.insert(p.asString());
+  }
+  out << "## Server requirements\n\n";
+  out << "- Querydata producers (querydata engine): ";
+  if (producers.empty())
+    out << "none";
+  for (auto it = producers.begin(); it != producers.end(); ++it)
+    out << (it == producers.begin() ? "" : ", ") << "`" << *it << "`";
+  out << "\n- Text sources (`press.texts` of the WMS plugin configuration; without them the "
+         "server fails with \"Textblock layer: unknown source\"): ";
+  if (texts.empty())
+    out << "none";
+  for (auto it = texts.begin(); it != texts.end(); ++it)
+    out << (it == texts.begin() ? "" : ", ") << "`" << *it << "`";
+  out << "\n- Customer files: `press/settings.json`";
+  for (const auto& v : views)
+    out << ", `" << v << "`";
+  out << "\n\n";
+
   // Overall
   out << "## Unsupported keywords in this product\n\n";
   if (unhandledCounts.empty())
@@ -1290,6 +1402,14 @@ std::string NFmiDaliWriter::MakeReport() const
   for (const auto& kv : unhandledCounts)
     keywords[kv.first] = static_cast<Json::UInt64>(kv.second);
   summary["keywords"] = keywords;
+  Json::Value producerList(Json::arrayValue);
+  for (const auto& p : producers)
+    producerList.append(p);
+  summary["producers"] = producerList;
+  Json::Value textList(Json::arrayValue);
+  for (const auto& t : texts)
+    textList.append(t);
+  summary["texts"] = textList;
   Json::StreamWriterBuilder builder;
   builder["indentation"] = "";
   builder["emitUTF8"] = true;

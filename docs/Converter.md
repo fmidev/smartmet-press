@@ -290,14 +290,31 @@ The tools are kept with the private press material (not in this repository):
   files without a usable `%%BoundingBox` are listed; the converter itself leaves out a fixed
   symbol whose file does not exist (qdpress draws nothing).
 - `partials.py <customer dir>/symbols/converted/assets.json <customer dir> --table
-  partials.json` finds the generator of every live partial in `<press production>/partials`
-  and classifies it: `isoband` (shape2ps temperature maps: a Dali isoband product
-  `products/converted/partials/<name>.json` is generated from the configuration chain:
-  projection and size, parameter, the `contourfill` CMYK bands as half-open isobands, line
-  width and colour; the CMYK values go to `palettes/converted_partials.json`), `dali` (already
-  rendered by Dali: the existing product), `pressure` (qdcontour2 isolines and centres, not
-  generated), `forecast` (the europe-forecast Dali map), `script`. The time of a shape2ps map
-  (`time now +D HH`) is listed, the caller passes it as `time=`.
+  partials.json --mapping data/converter/partials.json` finds the generator of every live
+  partial in the production partials scripts (`run-data-press`) and writes a Dali *view file*
+  `<customer>/layers/partials/<view>.json` for it (`producer`, `projection` with its own `xsize`
+  and `ysize`, `layers`; no qids on the generated contours, so one page may draw a view several
+  times): `isoband` (shape2ps temperature maps: projection and size, parameter, the
+  `contourfill` CMYK bands as half-open isobands, line width and colour; the CMYK values go to
+  `palettes/converted_partials.json`), `dali` (already drawn by Dali: generated from the
+  existing product of the customer `press`, `mst` or `scripts` with the query string overrides
+  of the partial script applied, includes and style sheets made root relative, hidden layers
+  dropped, qids and ids prefixed with the view name, the legend symbols of `defs` moved into
+  the view), `pressure` (the marine chart isobars `SkandiPaineetEcm_dayN_HH`: one polar stereographic
+  view of the marine chart map; `PressureEurope`: the qdcontour2 isobars and labels on the
+  `eurooppa.conf` projection), the 3 day precipitation forecast (the isoband sum
+  `time_aggregate: "sum"` of `Precipitation1h` over 72 hours). The views of the generated maps
+  also get a standalone product `products/converted/partials/<view>.json` that includes the view
+  file (time from the request). Not converted: `europe-forecast(-sv)`, the weather fronts map
+  of `frontier`, which is not a Dali product: the image layer of
+  `converted/partials/europe-forecast*` stays (the frontier job would have to write its SVG as
+  that Dali symbol, a root `<symbol>` with the id as `assets.py` converts it, or the fronts
+  become a Dali view of their own). The mapping `partials.json` gives for
+  every partial file stem the view, its size and the view time `at` (WMS
+  `docs/press-layers.md` 9.7): `now +D HH` of shape2ps → `day`, `hour`, `on: "run"` (the
+  scripts draw relative to their own run day); kriging and other analyses → `latest: true`
+  (the scripts use the newest data time); `stamped` maps `YYYYMMDDHHMI_<name>` copies
+  (`FileWithTimeStamp`) to a view, the time from the stamp counted from the conversion day.
 - Graph partials are `chart` layers (above); text partials are `textblock` `source` names. The
   plugin configuration needs one `press.texts` entry per source (written by `assets.py`):
 
@@ -317,9 +334,40 @@ press:
 }
 ```
 
-A live partial stays an `image` layer of `converted/partials/<name>`: Dali has no layer that
-embeds another product in a page rectangle, so until it has one the partial scripts would have
-to write the Dali rendering of the replacement view as that symbol.
+### Live partials on the page
+
+A `#SubImage` whose file is a live partial with a view in `partials.json` is
+not an image: the page gets the view file in `refs` and a view at the image rectangle,
+
+```json
+"refs": { "SuomiLammot1_AL": "json:partials/SuomiLammot1_AL.json" },
+"views": [ ...,
+  { "qid": "subimage_1_image", "at": { "day": 1, "hour": 12, "localtime": "utc", "on": "run" },
+    "producer": "ref:refs.SuomiLammot1_AL.producer",
+    "projection": "ref:refs.SuomiLammot1_AL.projection",
+    "attributes": { "clip-path": "url(#subimage_1_image_clip)" },
+    "layers": [ { "qid": "subimage_1_image_map", "layer_type": "tag", "tag": "g",
+                  "attributes": { "transform": "translate(-22,130.38) scale(0.284077,0.269231)" },
+                  "layers": "ref:refs.SuomiLammot1_AL.layers" } ] },
+  ... ]
+```
+
+The transform is the one the EPS gets: view pixel `(px, py)` → EPS point `(px, ysize - py)` →
+the image scaling (and rotation) → page (a `matrix(...)` when rotated). The clip rectangle of the
+image (page coordinates, not scaled) is a `clipPath` in `defs.layers` used by the view, outside
+the transform. The conditions of the object are on the view (the first) and on nested groups.
+The page view is split at every partial view so that the drawing order stays: `page`, the
+partial, `page_2`, ... (a group split by a view continues as `<qid>_part_2`). Partials without
+a view stay `image` layers of `converted/partials/<name>`.
+
+## Server requirements
+
+Each report ends the object list with a section "Server requirements": the querydata producers
+the product reads (including those of its partial views), the `press.texts` sources of its
+textblocks (the plugin configuration must define them, otherwise the product fails with
+"Textblock layer: unknown source") and the customer files (`press/settings.json`, the partial
+view files, the images of partials without a view). `tools/convert_all.py` lists them over all products in
+`summary.md`.
 
 ## Verification on the bench
 
@@ -333,8 +381,10 @@ numbers of all texts as multisets (qdpress paragraphs are laid out in PostScript
 are inside the graph EPS: counted apart), cell symbols by origin, name, rotation and scale,
 fixed symbols as image corners, plus `golden_check.py` of the converted texts and images. The
 bench needs the converter producers (`bench_producers.py producers.json querydata.conf.in
-querydata.conf` adds the snapshot directories), the assets and live partial snapshots in the
-customer, the mappings and `press/settings.json`.
+querydata.conf` adds the snapshot directories), the assets in the customer, the partial view
+files (`layers/partials`), the mappings and `press/settings.json`, and data for the producers
+of the partial views (the local snapshot has no kriging analyses: the live partials
+verification used stand-in data, see the dalipress proof).
 
 ## The report
 
@@ -480,6 +530,10 @@ installed directory):
   `y_axis`, `grid`, `frame`, `title`, report `notes`), `partials` (EPS base name → `template`,
   `location` = the coordinates the production scripts use, `language`) and the `styles` of the
   chart classes. Add a partial when a `do_*` script gets a new place.
+- `partials.json`: live partials → Dali views (written by `partials.py`, see "Asset batch,
+  partials and texts"): `views` (partial file stem → `view`, `xsize`, `ysize`, `at`,
+  `producers`), `stamped` (time stamped copies), `images` (partials without a view, with the
+  reason). Without the file every live partial stays an image (the report notes it).
 
 ## Batch conversion
 

@@ -122,6 +122,29 @@ def main():
     else:
         out.append("None.")
     out.append("")
+    out.append("## Server requirements\n")
+    out.append("What the server needs for the converted products (from the \"Server requirements\" "
+               "section of each report): the querydata producers and the `press.texts` sources of "
+               "the WMS plugin configuration (a missing text source fails the product with "
+               "\"Textblock layer: unknown source\").\n")
+    texts = collections.defaultdict(list)
+    producers = collections.defaultdict(list)
+    for s in rows:
+        for t in s.get("texts", []):
+            texts[t].append(s["product"])
+        for prod in s.get("producers", []):
+            producers[prod].append(s["product"])
+    out.append("| Text source | Products |")
+    out.append("|---|---|")
+    for t in sorted(texts):
+        out.append("| %s | %s |" % (t, ", ".join(sorted(texts[t]))))
+    out.append("")
+    out.append("| Producer | Products |")
+    out.append("|---|---|")
+    for prod in sorted(producers):
+        out.append("| %s | %d: %s |" % (prod, len(producers[prod]),
+                                        ", ".join(sorted(producers[prod]))))
+    out.append("")
     out.append("## Unsupported keywords over all products\n")
     out.append("| Canonical keyword | Occurrences | Products |")
     out.append("|---|---|---|")

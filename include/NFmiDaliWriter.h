@@ -212,6 +212,9 @@ class NFmiDaliWriter
     double y = 0;
     std::vector<std::string> notes;
     Json::Value layers{Json::arrayValue};  // the converted contents of the group
+    // live partial views: (number of layers of the group before the view, the view); the page
+    // view is split there so that the partial keeps its place in the drawing order
+    std::vector<std::pair<Json::ArrayIndex, Json::Value>> views;
     // #if blocks: the conditions of the open blocks (AND) and their directives
     std::vector<DaliCondition> conditions;
     std::vector<std::string> conditionSources;
@@ -338,6 +341,14 @@ class NFmiDaliWriter
                 const Group& theGroup,
                 NFmiPressImage* theImage,
                 const NFmiRectScale& theScale);
+  // A live partial with a Dali view (data/converter/partials.json): a view at the image
+  // rectangle including the view file; false if the partial has no view
+  bool AddPartialView(Block& theBlock,
+                      NFmiPressImage* theImage,
+                      const NFmiRectScale& theScale,
+                      const std::string& theStem,
+                      const std::string& theQid);
+  const Json::Value& Partials();
   void AddSymbol(Block& theBlock,
                  const Group& theGroup,
                  NFmiPsSymbol* theSymbol,
@@ -477,6 +488,10 @@ class NFmiDaliWriter
   bool itsVariablesRead = false;
   Json::Value itsCharts;  // data/converter/charts.json (graph partials -> chart templates)
   bool itsChartsRead = false;
+  Json::Value itsPartials;  // data/converter/partials.json (live partials -> Dali views)
+  bool itsPartialsRead = false;
+  std::map<std::string, std::string> itsRefs;   // product refs: view name -> json: include
+  Json::Value itsDefsLayers{Json::arrayValue};  // defs.layers (clip paths of partial views)
 };
 
 // ======================================================================

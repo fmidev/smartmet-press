@@ -33,6 +33,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -1182,6 +1183,19 @@ void NFmiDaliWriter::AddImage(Block& theBlock,
       AddChart(theBlock, theGroup, file, box, left, top, right - left, top - bottom))
     return;
 
+  // A live partial with a Dali view: the map drawn from data at the image rectangle
+  const std::string partialPrefix = "converted/partials/";
+  if (kind == "partial" && symbol.rfind(partialPrefix, 0) == 0 &&
+      AddPartialView(theBlock, theImage, ws, symbol.substr(partialPrefix.size()), qid))
+  {
+    std::ostringstream line;
+    line << kind << "\t" << symbol << "\t" << DaliJson::Latin1ToUtf8(file) << "\t";
+    if (found)
+      line << box[0] << " " << box[1] << " " << box[2] << " " << box[3];
+    itsAssets.insert(line.str());
+    return;
+  }
+
   // Top left corner of the artwork on the page, rotated about the rotating point
   NFmiPoint corner(left, top);
   double rotate = 0;
@@ -1236,6 +1250,212 @@ void NFmiDaliWriter::AddImage(Block& theBlock,
   ++itsLayerCount;
   for (const auto& note : notes)
     theBlock.notes.push_back(qid + ": " + note);
+}
+
+// ----------------------------------------------------------------------
+/*!
+ * Live partials (partials.json of the private converter data, written by the converter
+ * tool partials.py): the EPS a production script writes is drawn from data by a Dali
+ * view. The view file (customer layers/<view>.json: producer, projection with its own size,
+ * layers) is included with refs/json:, the page view gets the image transform of the EPS.
+ */
+// ----------------------------------------------------------------------
+
+const Json::Value& NFmiDaliWriter::Partials()
+{
+  if (!itsPartialsRead)
+  {
+    itsPartialsRead = true;
+    const std::string file = itsDataDir + "/partials.json";
+    std::error_code ec;
+    if (std::filesystem::exists(file, ec))
+      itsPartials = DaliJson::ReadFile(file);
+    else
+      itsNotes.push_back("`" + file + "` not found: live partials are converted as images");
+  }
+  return itsPartials;
+}
+
+namespace
+{
+// A transform coefficient: the scale needs more digits than the two decimals of coordinates
+std::string Coefficient(double theValue)
+{
+  char buffer[64];
+  std::snprintf(buffer, sizeof(buffer), "%.6f", theValue);
+  std::string s = buffer;
+  while (!s.empty() && s.back() == '0')
+    s.pop_back();
+  if (!s.empty() && s.back() == '.')
+    s.pop_back();
+  if (s == "-0")
+    s = "0";
+  return s;
+}
+
+// Days from the date theFrom to the date theTo
+long DayDifference(int y1, int m1, int d1, int y2, int m2, int d2)
+{
+  auto days = [](int y, int m, int d)
+  {
+    // days from civil (Howard Hinnant)
+    y -= (m <= 2 ? 1 : 0);
+    const long era = (y >= 0 ? y : y - 399) / 400;
+    const long yoe = y - era * 400;
+    const long doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    const long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + doe;
+  };
+  return days(y2, m2, d2) - days(y1, m1, d1);
+}
+}  // namespace
+
+bool NFmiDaliWriter::AddPartialView(Block& theBlock,
+                                    NFmiPressImage* theImage,
+                                    const NFmiRectScale& theScale,
+                                    const std::string& theStem,
+                                    const std::string& theQid)
+{
+  const auto& partials = Partials();
+  Json::Value entry;
+  Json::Value at;
+  std::string timeNote;
+  if (partials["views"].isMember(theStem))
+  {
+    entry = partials["views"][theStem];
+    at = entry["at"];
+  }
+  else
+  {
+    // A time stamped copy YYYYMMDDHHMI_<name> (FileWithTimeStamp): the stamp is the first plot
+    // time of the product (it follows the day shift), counted from the conversion day
+    static const std::regex stamped(R"(^(\d{4})(\d\d)(\d\d)(\d\d)\d\d_(.+)$)");
+    std::smatch m;
+    if (!std::regex_match(theStem, m, stamped) || !partials["stamped"].isMember(m[5].str()))
+      return false;
+    entry = partials["stamped"][m[5].str()];
+    const NFmiTime now;
+    at = Json::Value(Json::objectValue);
+    at["day"] = static_cast<Json::Int>(DayDifference(now.GetYear(),
+                                                     now.GetMonth(),
+                                                     now.GetDay(),
+                                                     std::stoi(m[1].str()),
+                                                     std::stoi(m[2].str()),
+                                                     std::stoi(m[3].str())));
+    at["hour"] = std::stoi(m[4].str());
+    at["localtime"] = "utc";
+    timeNote = " (time from the file name stamp, counted from the conversion day)";
+  }
+
+  const std::string view = entry["view"].asString();
+  const double xsize = entry["xsize"].asDouble();
+  const double ysize = entry["ysize"].asDouble();
+  if (view.empty() || xsize <= 0 || ysize <= 0)
+    return false;
+  const std::string key = view.substr(view.rfind('/') + 1);
+  itsRefs[key] = "json:" + view + ".json";
+
+  // View pixel (px, py) -> EPS point (px, ysize - py) -> page (the image scale and rotation) ->
+  // Dali page coordinates: an affine map, written as translate/scale or matrix
+  const double angle = theImage->itsRotatingAngle * std::acos(-1.0) / 180;
+  const NFmiPoint r = theScale.Scale(theImage->itsRotatingPoint);
+  auto map = [&](double px, double py)
+  {
+    NFmiPoint p = theScale.Scale(NFmiPoint(px, ysize - py));
+    if (theImage->itsRotatingAngle != 0)
+    {
+      const double dx = p.X() - r.X();
+      const double dy = p.Y() - r.Y();
+      p = NFmiPoint(r.X() + dx * std::cos(angle) - dy * std::sin(angle),
+                    r.Y() + dx * std::sin(angle) + dy * std::cos(angle));
+    }
+    return NFmiPoint(itsPage.X(p.X()), itsPage.Y(p.Y()));
+  };
+  const NFmiPoint p0 = map(0, 0);
+  const NFmiPoint px = map(xsize, 0);
+  const NFmiPoint py = map(0, ysize);
+  const double a = (px.X() - p0.X()) / xsize;
+  const double b = (px.Y() - p0.Y()) / xsize;
+  const double c = (py.X() - p0.X()) / ysize;
+  const double d = (py.Y() - p0.Y()) / ysize;
+  std::string transform;
+  if (std::fabs(b) < 1e-9 && std::fabs(c) < 1e-9)
+    transform = DaliJson::Translate(p0.X(), p0.Y()) + " scale(" + Coefficient(a) + "," +
+                Coefficient(d) + ")";
+  else
+    transform = "matrix(" + Coefficient(a) + "," + Coefficient(b) + "," + Coefficient(c) + "," +
+                Coefficient(d) + "," + Coefficient(p0.X()) + "," + Coefficient(p0.Y()) + ")";
+  if (a < 0 || d < 0)
+    theBlock.notes.push_back(theQid + ": the partial is mirrored by its scaling points");
+  if (theImage->itsRotatingAngle != 0 && theImage->fRotBeforeScale &&
+      std::fabs(theScale.GetXScaling() - theScale.GetYScaling()) > 1e-9)
+    theBlock.notes.push_back(theQid +
+                             ": RotateFirst with unequal x/y scaling is converted as scale, "
+                             "then rotation");
+  if (theImage->itsShear != 0)
+    theBlock.notes.push_back(theQid + ": Shear is not converted");
+  if (!theImage->itsClippingPoints.empty())
+    theBlock.notes.push_back(theQid + ": ClippingPath (a polygon) is not converted");
+
+  Json::Value inner(Json::objectValue);
+  inner["qid"] = theQid + "_map";
+  inner["layer_type"] = "tag";
+  inner["tag"] = "g";
+  inner["attributes"]["transform"] = transform;
+  inner["layers"] = "ref:refs." + key + ".layers";
+
+  // the block conditions: the first on the view, the others on nested groups
+  const auto conditions = DaliConditionJson(theBlock.conditions);
+  for (std::size_t i = conditions.size(); i > 1; i--)
+  {
+    Json::Value group(Json::objectValue);
+    group["layer_type"] = "tag";
+    group["tag"] = "g";
+    group["qid"] = theQid + "_condition_" + std::to_string(i - 1);
+    group["condition"] = conditions[i - 1];
+    group["layers"] = Json::Value(Json::arrayValue);
+    group["layers"].append(inner);
+    inner = group;
+  }
+
+  Json::Value v(Json::objectValue);
+  v["qid"] = theQid;
+  if (!conditions.empty())
+    v["condition"] = conditions.front();
+  v["at"] = at;
+  v["producer"] = "ref:refs." + key + ".producer";
+  v["projection"] = "ref:refs." + key + ".projection";
+  if (!theImage->itsClippingRect.IsEmpty())
+  {
+    // page coordinates, not scaled (NFmiPsWriting::WriteEPSConcatClipping); the clip path is on
+    // the view, outside the transform of the map
+    const NFmiRect& clip = theImage->itsClippingRect;
+    const std::string id = theQid + "_clip";
+    Json::Value rect(Json::objectValue);
+    rect["layer_type"] = "tag";
+    rect["tag"] = "rect";
+    rect["attributes"]["x"] = DaliJson::FormatNumber(itsPage.X(clip.Left()));
+    rect["attributes"]["y"] = DaliJson::FormatNumber(itsPage.Y(clip.Bottom()));
+    rect["attributes"]["width"] = DaliJson::FormatNumber(clip.Width());
+    rect["attributes"]["height"] = DaliJson::FormatNumber(clip.Height());
+    Json::Value path(Json::objectValue);
+    path["layer_type"] = "tag";
+    path["tag"] = "clipPath";
+    path["attributes"]["id"] = id;
+    path["layers"] = Json::Value(Json::arrayValue);
+    path["layers"].append(rect);
+    itsDefsLayers.append(path);
+    v["attributes"]["clip-path"] = "url(#" + id + ")";
+  }
+  v["layers"] = Json::Value(Json::arrayValue);
+  v["layers"].append(inner);
+
+  theBlock.views.emplace_back(theBlock.layers.size(), v);
+  ++itsLayerCount;
+  theBlock.notes.push_back(theQid + ": live partial `" + theStem +
+                           "` drawn from data by the view `" + view + "` at the image rectangle" +
+                           timeNote);
+  return true;
 }
 
 // ----------------------------------------------------------------------
