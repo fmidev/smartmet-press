@@ -38,6 +38,9 @@ const std::set<std::string> kHandledPage = {"NFmiPressProduct::dUniBoundingBorde
                                             "NFmiPressProduct::dBoundingBorder",
                                             "NFmiPressProduct::dPageSize",
                                             "NFmiPressProduct::dDataFile",
+                                            // the climatology year of YearData segments
+                                            // (MakeCell: aggregate years)
+                                            "NFmiPressProduct::dYearDataFile",
                                             "NFmiPressProduct::dProductSizeFactor",
                                             "NFmiPressProduct::dMapDefSize",
                                             "NFmiPressProduct::dPlottingView",

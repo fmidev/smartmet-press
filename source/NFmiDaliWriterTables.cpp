@@ -629,7 +629,10 @@ bool NFmiDaliWriter::MakeCell(Block& theBlock,
     }
     for (auto id : idents)
     {
-      if (id == kFmiSolarElevation || id == kFmiChillFactor)
+      // Dali computes SolarElevation as qdpress does when the data lacks it
+      if (id == kFmiSolarElevation)
+        continue;
+      if (id == kFmiChillFactor)
       {
         theCell.notes.push_back("parameter " + ParamName(id) +
                                 " is computed by qdpress; Dali reads it from the data");
@@ -677,7 +680,31 @@ bool NFmiDaliWriter::MakeCell(Block& theBlock,
 
   if (theCell.kind != "time" && theCell.kind != "suntime" && theCell.kind != "image" &&
       theCell.kind != "multisymbol")
+  {
     AddAggregate(theBlock, theRect, theCell);
+    // YearData (NFmiPressParam::WritePS): the segment time gets the year of the data
+    if (theParam->fYearData && theParam->itsDataIter != nullptr)
+    {
+      const int year = theParam->itsDataIter->TimeDescriptor().FirstTime().GetYear();
+      for (auto& part : theCell.parts)
+      {
+        if (!part.json.isMember("aggregate"))
+        {
+          theCell.notes.push_back(
+              "YearData: a momentary value of climatology data is not supported (the data "
+              "year " +
+              std::to_string(year) + ")");
+          continue;
+        }
+        if (part.json["aggregate"].isMember("years"))
+          continue;
+        Json::Value years(Json::arrayValue);
+        years.append(year);
+        years.append(year);
+        part.json["aggregate"]["years"] = years;
+      }
+    }
+  }
   else if (theCell.kind == "multisymbol" && r.itsModifier != kNoneModifier)
     theCell.notes.push_back(
         "time integration of MultiMapping parameters is not supported (momentary values)");
@@ -699,7 +726,12 @@ bool NFmiDaliWriter::MakeNumberCell(Block& theBlock, NFmiParamRect* theRect, Tab
   auto* number = dynamic_cast<NFmiNumberParamRect*>(theRect);
   auto& r = *number;
 
-  if (r.itsMapping != nullptr && r.itsMapping->GetSize() > 0)
+  // A Mapping of the missing value only (e.g. "32700 32700 None") changes only the missing text
+  bool missingOnly = (r.itsMapping != nullptr && r.itsMapping->GetSize() > 0);
+  for (unsigned long i = 0; missingOnly && i < r.itsMapping->GetSize(); i++)
+    missingOnly = (r.itsMapping->itsMappingIntervals[i].itsBottomValue >= 32700 - 0.5);
+
+  if (r.itsMapping != nullptr && r.itsMapping->GetSize() > 0 && !missingOnly)
   {
     // A mapped number prints the mapped text; values outside the mapping print as numbers,
     // which a Dali text cell cannot do
@@ -760,6 +792,15 @@ bool NFmiDaliWriter::MakeNumberCell(Block& theBlock, NFmiParamRect* theRect, Tab
     if (!after.empty() && !(text == "-" && unit))
       text += after;
     missing = DaliPostScriptText(text);
+  }
+  if (missingOnly)
+  {
+    // NFmiNumberParamRect: the mapped text of the missing value (None draws nothing)
+    const std::string symbol = Str(r.itsMapping->itsMappingIntervals[0].itsSymbol);
+    missing =
+        (symbol == "None" ? std::string()
+                          : DaliPostScriptText(Str(r.itsAddInFront) + symbol + Str(r.itsAddAfter)));
+    theCell.handled.insert("dTextMapping");
   }
 
   if (r.fZeroMinus)
@@ -878,6 +919,29 @@ bool NFmiDaliWriter::MakeLetterCell(Block& /* theBlock */,
     entry["text"] = m;
     texts.append(entry);
     theCell.handled.insert("dMissingValueString");
+  }
+
+  if (r.fAddStationName)
+  {
+    // NFmiTextParamRect: the mapped text followed by the station name; in practice a mapping
+    // over every value is used to write the names on a map: a name cell
+    theCell.notes.push_back(
+        "AddStationName: converted as a name cell (the mapped text before "
+        "the name and drawing only when the value maps are dropped)");
+    theCell.kind = "text";
+    TableCell::Part part;
+    part.json["type"] = "name";
+    theCell.parts.push_back(part);
+    theCell.handled.insert({"dLetter",
+                            "dParam",
+                            "dTextMapping",
+                            "dParamSize",
+                            "dFont",
+                            "dAlignment",
+                            "dColor",
+                            "dRGBColor",
+                            "dAddStationName"});
+    return true;
   }
 
   theCell.kind = "text";
@@ -1080,8 +1144,10 @@ bool NFmiDaliWriter::MakeSymbolCell(Block& theBlock, NFmiParamRect* theRect, Tab
   if (rotating != nullptr)
   {
     auto& rot = *rotating;
+    // map north correction: "north": "true" in pointgrids (ConvertPointGrids), a note in tables
+    theCell.verticalLongitude = rot.itsVerticalLong;
     if (rot.itsVerticalLong != kFloatMissing)
-      theCell.notes.push_back("VerticalLongitude (map north correction) is not supported");
+      theCell.handled.insert("dVerticalLong");
     Json::Value rotate(Json::objectValue);
     rotate["parameter"] = ParamName(rot.itsSecondDataIdent.GetParamIdent());
     rotate["offset"] = 90;  // NFmiWritePSConcatRotating: 270 - direction counter-clockwise
@@ -1379,7 +1445,7 @@ void NFmiDaliWriter::PlaceCell(Block& theBlock,
       const NFmiPoint c1 = scale.Scale(NFmiPoint(box[0], box[1]));
       const NFmiPoint c2 = scale.Scale(NFmiPoint(box[2], box[3]));
       const std::string name =
-          DaliJson::Latin1ToUtf8("converted/symbols/" + set + "/" + cell.symbol);
+          DaliJson::Latin1ToUtf8("converted/images/" + set + "/" + cell.symbol);
       std::ostringstream line;
       line << "ai\t" << name << "\t" << DaliJson::Latin1ToUtf8(file) << "\t";
       if (found)
@@ -1388,7 +1454,8 @@ void NFmiDaliWriter::PlaceCell(Block& theBlock,
         cell.notes.push_back("symbol `" + DaliJson::Latin1ToUtf8(file) +
                              "` not found (qdpress draws nothing)");
       itsAssets.insert(line.str());
-      cell.symbol = name;
+      // qdpress draws nothing without the file: no image layer (EmitImageCell)
+      cell.symbol = (found ? name : std::string());
       cell.x = std::min(c1.X(), c2.X());
       cell.y = -std::max(c1.Y(), c2.Y());
       cell.width = std::fabs(c2.X() - c1.X());
@@ -1956,6 +2023,13 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
   int sunCount = 0;
   std::size_t namesDrawn = 0;
   bool timeHeaderNoteGiven = false;
+
+  if (!pointgrid)
+    for (std::size_t i = 0; i < rects; i++)
+      if (made[i] && cells[i].verticalLongitude != kFloatMissing)
+        theBlock.notes.push_back(cells[i].qid +
+                                 " (rotatingsymbol): VerticalLongitude (map north correction) "
+                                 "is not supported in a table");
 
   if (pointgrid)
   {

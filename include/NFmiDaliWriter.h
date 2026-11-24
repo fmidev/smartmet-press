@@ -265,8 +265,11 @@ class NFmiDaliWriter
     std::string kind;  // number, text, symbol, multisymbol, time, suntime, image
     std::string qid;   // for notes
     std::vector<Part> parts;
-    int relHour = 0;                // momentary cell hour relative to the segment hour
-    bool stationActivity = false;   // StationTableActive applies (#Number, #Time)
+    int relHour = 0;               // momentary cell hour relative to the segment hour
+    bool stationActivity = false;  // StationTableActive applies (#Number, #Time)
+    // rotating symbols: qdpress VerticalLongitude (map north correction), kFloatMissing if none;
+    // a pointgrid rotates from true north on a polar stereographic map with this lon_0
+    double verticalLongitude = kFloatMissing;
     std::set<std::string> handled;  // enum names of the converted keywords
     std::vector<std::string> notes;
 

@@ -176,6 +176,8 @@ Json::Value NFmiDaliWriter::TimeCell(Block& theBlock,
 void NFmiDaliWriter::EmitImageCell(
     Block& theBlock, const TableCell& theCell, double theX, double theY, int& theCounter)
 {
+  if (theCell.symbol.empty())
+    return;  // the symbol file does not exist, qdpress draws nothing
   const double gx = DaliJson::Round(theBlock.x);
   const double gy = DaliJson::Round(theBlock.y);
   Json::Value image(Json::objectValue);
@@ -266,6 +268,21 @@ void NFmiDaliWriter::EmitPointgrids(Block& theBlock,
   int imageCount = 0;
   int sunCount = 0;
 
+  // qdpress VerticalLongitude of rotating symbols: rotations from true north on a polar
+  // stereographic map with that central meridian (direction - longitude + VerticalLongitude,
+  // NFmiRotatingParamRect::AdjustToMap)
+  double verticalLongitude = kFloatMissing;
+  for (std::size_t i = 0; i < theCells.size(); i++)
+    if (theMade[i] && theCells[i].verticalLongitude != kFloatMissing)
+    {
+      if (verticalLongitude != kFloatMissing && verticalLongitude != theCells[i].verticalLongitude)
+        theBlock.notes.push_back(theCells[i].qid +
+                                 " (rotatingsymbol): another VerticalLongitude in the same segment "
+                                 "is not supported, the first one is used");
+      else
+        verticalLongitude = theCells[i].verticalLongitude;
+    }
+
   for (const auto& step : theSteps)
   {
     // images and sun times are drawn once per station and step (no own hour)
@@ -324,6 +341,8 @@ void NFmiDaliWriter::EmitPointgrids(Block& theBlock,
         for (const auto& part : cell.parts)
         {
           Json::Value json = part.json;
+          if (json.isMember("rotate") && cell.verticalLongitude != kFloatMissing)
+            json["rotate"]["north"] = "true";
           json["dx"] = DaliJson::Number(part.dx);
           json["dy"] = DaliJson::Number(part.dy);
           if (rows.size() < theStations.size())
@@ -351,7 +370,26 @@ void NFmiDaliWriter::EmitPointgrids(Block& theBlock,
       layer["qid"] = theBlock.qid + "_pointgrid_" + std::to_string(++count);
       layer["layer_type"] = "pointgrid";
       layer["producer"] = theProducer;
-      if (param.itsDataIter != nullptr && !param.itsDataIter->IsGrid() && itsPage.IsValid())
+      if (verticalLongitude != kFloatMissing && itsPage.IsValid())
+      {
+        // The places are page points; the projection only gives the north of the map
+        const auto w = static_cast<Json::Int>(std::ceil(DaliJson::Round(itsPage.Width())));
+        const auto h = static_cast<Json::Int>(std::ceil(DaliJson::Round(itsPage.Height())));
+        const std::string crs =
+            "+proj=stere +lat_0=90 +lat_ts=60 +lon_0=" + DaliJson::FormatNumber(verticalLongitude) +
+            " +R=6371220 +units=m +no_defs";
+        Json::Value projection(Json::objectValue);
+        projection["crs"] = crs;
+        projection["bboxcrs"] = crs;
+        projection["x1"] = 0;
+        projection["y1"] = 0;
+        projection["x2"] = w;
+        projection["y2"] = h;
+        projection["xsize"] = w;
+        projection["ysize"] = h;
+        layer["projection"] = projection;
+      }
+      else if (param.itsDataIter != nullptr && !param.itsDataIter->IsGrid() && itsPage.IsValid())
       {
         // Point data has no area for an inherited crs "data"; the places are page points, so
         // any projection of the page size will do (as for products without gridded data)
