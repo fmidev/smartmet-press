@@ -20,6 +20,9 @@ Conditions): it appends to the log
 host with production runs, point `press::outpath`, `press::logpath`, `press::tmppath` and
 `press::symbolcachepath` of the `-c` configuration at scratch directories.
 
+An object the converter fails on (an exception) keeps its empty group; the report says why, the
+rest of the product is converted.
+
 ## Outputs
 
 | File | Contents |
@@ -80,7 +83,10 @@ host with production runs, point `press::outpath`, `press::logpath`, `press::tmp
     `#SubComputerTime`) becomes a `timetext`: kind `valid` (`day` from the product day, which
     is the local date of the run in `Europe/Helsinki` as in Dali, `hour` UTC with
     `hour_tz: "UTC"`; a segment time text shows the segment time of its step), `now`,
-    or `origintime`; `WriteAsUtc` gives `tz: "UTC"`; a `Language` other than the product's
+    or `origintime`; a given time text without `Hour` (qdpress takes the hour of its run)
+    gets `hour` 12 when the text shows only the date, so the conversion does not depend on the
+    clock; a text showing the hour keeps the hour of the conversion clock (noted);
+    `WriteAsUtc` gives `tz: "UTC"`; a `Language` other than the product's
     gives `language`. The literal parts are part of the `format`. The qdpress time code is
     translated by `DaliTranslateTimeCode` (`Wwww` → `%~A`, `Ww` → `%~a`, `D.M.` → `%-d.%-m.`,
     `H:mm` → `%-H:%M`, `Nnnn` → `%~B`, backslash literals, `UpperCase` → `%^A`), a format mask
@@ -92,16 +98,18 @@ host with production runs, point `press::outpath`, `press::logpath`, `press::tmp
     `textblock`: `width` from the margins, `line_height` from `LineFeed` (default 1.2 x size),
     first baseline half a line below the top margin (`SetFirstText`); a `File` text becomes
     `source: <file name>` (and a `text` line in the asset manifest for `press.texts`), other
-    texts are inline `text`. Justification (qdpress justifies paragraphs unless
-    `NoJustification`; the textblock is ragged), indent, header fonts of text files, `AreaPath`
-    shapes and continued paragraphs are report notes.
+    texts are inline `text`. qdpress justifies paragraphs unless `NoJustification`: such a
+    textblock gets `align: "justify"`. Indent, header fonts of text files, `AreaPath` shapes and
+    continued paragraphs are report notes.
 - **Images.** A `#SubImage` (and every image made by `NewFileMoving`) becomes an `image` layer:
   the EPS `%%BoundingBox` mapped like `WriteEPSConcat` (product scale, then
   `InitialScalingPoints` → `CurrentScalingPoints`, `PlaceMove`, `Scale`), per-axis `width` and
   `height`, `Rotate` as `rotate` (sign flipped, the corner rotated about the rotating point),
   `Clip`/`PlottingAndClipping` as `clip: {x, y, width, height}` (the image clip of the WMS
   plugin). A `#FixedSymbol` maps the symbol's `%%BoundingBox` (`.ai`) through its definition box
-  (`symbolikoko.txt` or `Scale`) onto the scaled place +- size/2 (`WritePSConcat`). A
+  (`symbolikoko.txt` or `Scale`) onto the scaled place +- size/2 (`WritePSConcat`); a
+  `#FixedSymbolLocations` is one such image per `Place` (through `PlaceDefArea` →
+  `PlacePlotArea`; qdpress draws `SubViews` copies at the same point, one is drawn). A
   `Background` is its EPS through the product scale. Symbols are named
   `converted/<product>/<file>` (EPS in the product's cnf directory), `converted/<path>` (EPS
   elsewhere in the press tree, e.g. `converted/inc/<paper>/finland-mask`: the same file

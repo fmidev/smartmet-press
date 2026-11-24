@@ -22,6 +22,7 @@
 #include "NFmiPressNameDay.h"
 #include "NFmiPressParam.h"
 #include "NFmiPressProduct.h"
+#include "NFmiPressSameSymbols.h"
 #include "NFmiPressStationText.h"
 #include "NFmiPressText.h"
 #include "NFmiPressTimeText.h"
@@ -35,6 +36,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <regex>
 #include <sstream>
 
 namespace
@@ -121,6 +123,24 @@ const std::set<std::string> kImageNames = {"dSubImage",
                                            "dRotate",
                                            "dRotateFirst",
                                            "dSymbolPlace"};
+
+// #FixedSymbolLocations (NFmiPressSameSymbols) with its #FixedSymbol
+const std::set<std::string> kSameSymbolNames = {"dSymbolPlaces",
+                                                "dPlace",
+                                                "dPlaceSymbol",
+                                                "dPlaceDefArea",
+                                                "dPlacePlotArea",
+                                                "dPlaceSubViews",
+                                                "dPlaceStepSize",
+                                                "dPlaceTable",
+                                                "dImageObject",
+                                                "dSymbolDir",
+                                                "dConstantSymbol",
+                                                "dPsRelSize",
+                                                "dSymbolPlace",
+                                                "dPsPlaceMove",
+                                                "dSymbolSize",
+                                                "dRelSymbolSize"};
 
 const std::set<std::string> kSymbolNames = {"dImageObject",
                                             "dSymbolDir",
@@ -246,6 +266,7 @@ struct Piece
   int day = 0;
   int hour = 12;
   bool utc = false;
+  bool clockHour = false;  // a given time text without Hour: the hour of the run
   std::string language;
 
   // The same time as far as the format of this piece shows it
@@ -382,6 +403,24 @@ void NFmiDaliWriter::Convert(Block& theBlock)
   {
     AddObject(theBlock, group, object, itsProduct.itsScale, object->itsPlace, nullptr);
     MarkHandled(theBlock.start, theBlock.end, &kSymbolNames);
+  }
+  else if (kind == "fixedsymbollocations")
+  {
+    // NFmiPressSameSymbols::WritePS: the symbol at every place (already through the
+    // PlaceDefArea -> PlacePlotArea scale), each as #FixedSymbol (MakeAndWritePS)
+    auto* same = static_cast<NFmiPressSameSymbols*>(const_cast<void*>(theBlock.object));
+    const auto places = ListItems(same->itsPlaces);
+    for (std::size_t i = 0; i < places.size(); i++)
+    {
+      group.qid = theBlock.qid + "_" + std::to_string(i + 1);
+      AddSymbol(
+          theBlock, group, &same->itsPsSymbol, same->itsScale, *static_cast<NFmiPoint*>(places[i]));
+    }
+    if (same->itsNumberOfSteps > 1)
+      theBlock.notes.push_back("SubViews " + std::to_string(same->itsNumberOfSteps) +
+                               ": qdpress draws every place again at the same point (the step "
+                               "movement is not applied); drawn once");
+    MarkHandled(theBlock.start, theBlock.end, &kSameSymbolNames);
   }
   else if (kind == "background")
   {
@@ -765,6 +804,9 @@ void NFmiDaliWriter::AddText(Block& theBlock,
       {
         piece.kind = "valid";
         DayAndHour(timeText->itsFirstPlotTime, piece.day, piece.hour);
+        // Without Hour qdpress uses the hour of the run (NFmiPressGivenTimeText: Day sets
+        // the time from the wall clock): decided for the whole text after collecting
+        piece.clockHour = !BlockHasKeyword(theBlock, "dHour");
       }
       pieces.push_back(piece);
     }
@@ -800,6 +842,23 @@ void NFmiDaliWriter::AddText(Block& theBlock,
     }
   };
   collect(theText, true, nullptr);
+
+  // Time pieces without Hour: a text showing only the date gets the default hour 12, so the
+  // conversion does not depend on the clock; a text showing the hour keeps the hour of the
+  // conversion clock (qdpress shows the hour of its run)
+  {
+    bool showsHour = false;
+    for (const auto& piece : pieces)
+      if (piece.clockHour && std::regex_search(piece.format.format, std::regex("%-?[HIklMp]")))
+        showsHour = true;
+    for (auto& piece : pieces)
+      if (piece.clockHour && !showsHour)
+        piece.hour = 12;
+    if (showsHour)
+      notes.push_back(
+          "#TimeText without Hour showing the hour: qdpress shows the hour of its "
+          "run, the hour of the conversion clock is used");
+  }
 
   const Piece* firstTime = nullptr;
   for (const auto& piece : pieces)
@@ -888,10 +947,9 @@ void NFmiDaliWriter::AddText(Block& theBlock,
     else if (alignment != kLeft)
       notes.push_back("A single line text from a file is left aligned in a textblock");
 
+    // qdpress justifies paragraphs unless NoJustification (the last line of a paragraph left)
     if (theText->fInParagraph && theText->fRightJustification)
-      notes.push_back(
-          "qdpress justifies the paragraph (default, no NoJustification); the textblock is "
-          "ragged right");
+      layer["align"] = "justify";
     if (theText->itsIndent != 0)
       notes.push_back("Indent " + DaliJson::FormatNumber(theText->itsIndent) +
                       " of the first line is not converted");

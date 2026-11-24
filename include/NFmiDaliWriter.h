@@ -437,6 +437,8 @@ class NFmiDaliWriter
   std::string LineText(std::size_t theLine) const;
   std::size_t LineOf(std::size_t theOffset) const;
   std::size_t BlockOf(std::size_t theOffset) const;
+  // True if a keyword with the enum name (e.g. "dHour") is written in the block
+  bool BlockHasKeyword(const Block& theBlock, const std::string& theEnumName) const;
 
   NFmiPressProduct& itsProduct;
   std::string itsProductName;

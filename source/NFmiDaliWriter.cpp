@@ -490,6 +490,25 @@ std::size_t NFmiDaliWriter::BlockOf(std::size_t theOffset) const
   return itsBlocks.size();
 }
 
+bool NFmiDaliWriter::BlockHasKeyword(const Block& theBlock, const std::string& theEnumName) const
+{
+  for (const auto& tok : itsTokens)
+  {
+    if (tok.offset < theBlock.start || tok.offset >= theBlock.end)
+      continue;
+    const auto* values = itsAliases.Find(tok.token);
+    if (values == nullptr)
+      continue;
+    for (const auto& value : *values)
+    {
+      const auto pos = value.find("::");
+      if ((pos == std::string::npos ? value : value.substr(pos + 2)) == theEnumName)
+        return true;
+    }
+  }
+  return false;
+}
+
 void NFmiDaliWriter::ReadPreprocessed()
 {
   const auto& pss = itsProduct.GetPreprocessedFileName();
@@ -1293,8 +1312,27 @@ void NFmiDaliWriter::Write(const std::string& theOutDir)
   MakeBlocks();
   MakeConditions();
   for (auto& block : itsBlocks)
-    if (!block.kind.empty())
+  {
+    if (block.kind.empty())
+      continue;
+    try
+    {
       Convert(block);
+    }
+    catch (const std::exception& e)
+    {
+      // One object the converter cannot handle must not lose the product: its group stays
+      // empty and the report says why
+      block.layers = Json::Value(Json::arrayValue);
+      block.notes.push_back(std::string("Conversion of the object failed, the group is empty: ") +
+                            e.what());
+    }
+    catch (...)
+    {
+      block.layers = Json::Value(Json::arrayValue);
+      block.notes.push_back("Conversion of the object failed, the group is empty");
+    }
+  }
   ScanKeywords();
 
   std::filesystem::create_directories(theOutDir);
