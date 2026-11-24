@@ -269,6 +269,7 @@
    },
    "y_axis": {
     "max_ticks": 6,
+    "label_every": 2,
     "dx": -2.5,
     "dy": 1.5,
     "class": "chart_y_axis"
