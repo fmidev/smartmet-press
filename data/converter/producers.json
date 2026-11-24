@@ -14,6 +14,27 @@
     "press/extremevalues/maximumtemperature": "press_extremevalues_max",
     "press/extremevalues/minimumtemperature": "press_extremevalues_min",
     "climate/suomi/point_1991-2020/querydata": "climate_suomi_point",
-    "ecmwf/eurooppa/uv/querydata": "ecmwf_eurooppa_uv"
+    "ecmwf/eurooppa/uv/querydata": "ecmwf_eurooppa_uv",
+    "press/observations/querydata": "press_observations",
+    "press/suomi_tmin_lastyear": "press_suomi_tmin_lastyear",
+    "press/suomi_t_lastyear": "press_suomi_t_lastyear",
+    "press/suomi_obs_sv": "press_suomi_obs_sv",
+    "press/daily06_sv": "press_daily06_sv",
+    "press/daily18_sv": "press_daily18_sv",
+    "press/coast_obs_sv": "press_coast_obs_sv",
+    "press/suomi_growthperiod": "press_suomi_growthperiod",
+    "pal/skandinavia/pintahistoria/querydata": "pal_skandinavia_pintahistoria",
+    "pal/skandinavia/pinta_24h/querydata": "pal_skandinavia_24h",
+    "havy/eurooppa/synop/querydata": "havy_eurooppa_synop",
+    "havy/suomi/synop10min/querydata": "havy_suomi_synop10min",
+    "havy/suomi/merivesi/querydata": "havy_suomi_merivesi",
+    "havy/suomi/merivesi_n2000/querydata": "havy_suomi_merivesi_n2000",
+    "ecmwf/eurooppa/pinta_xh/querydata": "ecmwf_eurooppa_pinta_xh",
+    "ecmwf/eurooppa/aalto120h/querydata": "ecmwf_eurooppa_aalto",
+    "ecmwf/maailma/wave/querydata": "ecmwf_maailma_wave",
+    "ecmwf/maailma/uv3h/querydata": "ecmwf_maailma_uv3h",
+    "nemo/baltic/point/querydata": "nemo_baltic_point",
+    "syke/suomi/routa_anomalia/querydata": "syke_suomi_routa_anomalia",
+    "syke/suomi/lumikuorma_anomalia/querydata": "syke_suomi_lumikuorma_anomalia"
   }
 }

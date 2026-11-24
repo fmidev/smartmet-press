@@ -67,13 +67,18 @@ BOOST_AUTO_TEST_CASE(producer_mapping)
                     "press_pointforecast");
   BOOST_CHECK_EQUAL(table.Producer("/SMARTMET/data/Press/PointForecast/querydata"),
                     "press_pointforecast");
-  // unmapped
-  BOOST_CHECK_EQUAL(table.Find("/smartmet/data/nemo/baltic/point/querydata"), "");
+  // the data directories of the 56 active products are all mapped (task 9)
   BOOST_CHECK_EQUAL(table.Producer("/smartmet/data/nemo/baltic/point/querydata"),
-                    "unmapped:nemo/baltic/point/querydata");
+                    "nemo_baltic_point");
   BOOST_CHECK_EQUAL(table.Producer("/data/copy/smartmet/data/"
                                    "ecmwf/eurooppa/pinta_xh/querydata/"),
-                    "unmapped:ecmwf/eurooppa/pinta_xh/querydata");
+                    "ecmwf_eurooppa_pinta_xh");
+  BOOST_CHECK_EQUAL(table.Producer("/smartmet/data/press/suomi_tmin_lastyear"),
+                    "press_suomi_tmin_lastyear");
+  // unmapped
+  BOOST_CHECK_EQUAL(table.Find("/smartmet/data/nemo/baltic/grid/querydata"), "");
+  BOOST_CHECK_EQUAL(table.Producer("/smartmet/data/nemo/baltic/grid/querydata"),
+                    "unmapped:nemo/baltic/grid/querydata");
   // a directory outside both prefixes is kept whole
   BOOST_CHECK_EQUAL(table.Producer("/tmp/x"), "unmapped:/tmp/x");
 
