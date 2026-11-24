@@ -1711,6 +1711,15 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
           dropped.push_back(DaliJson::Latin1ToUtf8(defName) + " (not in the data)");
         continue;
       }
+      // A station whose coordinates could not be resolved (point data without the station)
+      // has qdpress's missing value as its position: drop it like a station not in the data
+      if (sp.GetLongitude() == kFloatMissing || sp.GetLatitude() == kFloatMissing ||
+          std::abs(sp.GetLongitude()) > 360 || std::abs(sp.GetLatitude()) > 90)
+      {
+        if (defName != "Tyhj\344" && defName != "None")
+          dropped.push_back(DaliJson::Latin1ToUtf8(defName) + " (no coordinates)");
+        continue;
+      }
       Station s;
       s.index = index;
       s.ident = sp.GetIdent();
