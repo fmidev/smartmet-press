@@ -1213,6 +1213,14 @@ void NFmiDaliWriter::AddText(Block& theBlock,
       const std::string name =
           DaliJson::Latin1ToUtf8(std::filesystem::path(file).filename().string());
       layer["source"] = name;
+      // NFmiPressText::Construct: AddInFront before the text of the file ("Bottenviken: ")
+      if (theText->itsAddInFront.IsValue())
+      {
+        const DaliCase prefixCase = theText->fUpperCase
+                                        ? DaliCase::Upper
+                                        : (theText->fLowerCase ? DaliCase::Lower : DaliCase::None);
+        layer["prefix"] = PlainText(Str(theText->itsAddInFront), prefixCase);
+      }
       itsAssets.insert("text\t" + name + "\t" + DaliJson::Latin1ToUtf8(path) + "\t");
       if (!theText->itsNextTexts.empty())
         notes.push_back("Text file `" + name +
