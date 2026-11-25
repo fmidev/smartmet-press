@@ -92,12 +92,18 @@ rest of the product is converted.
     `H:mm` → `%-H:%M`, `Nnnn` → `%~B`, backslash literals, `UpperCase` → `%^A`), a format mask
     (no `Format`, e.g. the default `Ww HH`) by `DaliTranslateTimeMask`. Tokens Dali cannot
     reproduce are report notes: `Tttt` (relative day word, the weekday is used), three letter
-    weekdays and Finnish months, two letter English weekdays, the weekday number `I`, two times
-    with different days in one text, a sub time text in another language.
+    weekdays and Finnish months, the weekday number `I`, more than two different times in one
+    text, a sub time text in another language. Two times in one text (`#SubTimeText` with its
+    own `Day` or `Hour`: `16.11.-21.11.`) are one `timetext` with `second: {day, hour}` and the
+    flag 2 on the tokens of the second time (`%2-d`); each piece needs only the fields its format
+    prints (a `D.M.` piece needs a day, a `HH` piece an hour), so a date piece and an hour piece
+    can share a time. The English `Ww` (two letters, `Mo`) gives the product
+    `press.names.en.weekdays_abbr` override (a product that also uses `Www` keeps the Dali
+    names).
   - A paragraph text (`ParagraphBorders`, margins) or a text from a file (`File`) becomes a
     `textblock`: `width` from the margins, `line_height` from `LineFeed` (default 1.2 x size),
     first baseline half a line below the top margin (`SetFirstText`); a `File` text becomes
-    `source: <file name>` (and a `text` line in the asset manifest for `press.texts`), other
+    `source: <file name>` (and a `text` line in the asset manifest for `press.texts`; an `AddInFront` is the `prefix`), other
     texts are inline `text`. qdpress justifies paragraphs unless `NoJustification`: such a
     textblock gets `align: "justify"`. Indent, header fonts of text files, `AreaPath` shapes and
     continued paragraphs are report notes.
@@ -199,10 +205,26 @@ rest of the product is converted.
     nothing for them); the segment report says so.
   - Not converted, listed per cell or segment: storage, ValueFactor, Rounding, intervals,
     probability, PrimaryData, DistanceCheck, ZeroWithMinus, DetachSign, ScaledSymbol,
-    `#Text` in `#Parameters`, `#ExtremeTime`, `Extremes` (map maxima and minima), text
+    `#ExtremeTime`, `Extremes` (map maxima and minima), text
     MultiMapping, `ModifyTextBySeason`, `PlaceMoveAlternating`,
     `AlternatingSizeFactor`, `RotatingAngle`, `VerticalLongitude` (in a table; see pointgrids),
     `WeightedMean`.
+  - `#Text` in `#Parameters` is a `constant` cell (the text at every station and time).
+  - A `#StationName` with a `#SubTimeText` (`Kokkola 21.11. klo 14`) is a `name` cell with
+    `time_suffix` (format, `tz` UTC with `WriteAsUtc`, `hours` when the sub text has another
+    `Hour` than the segment); the header of that table is then `draw: false`.
+  - A `Keskiarvo`/`Maksimi`/... integration of a multisymbol (`MultiParams`) is the cell
+    `aggregate`, applied to every parameter as qdpress does; the cell keeps its own `Hour`
+    (the night variants follow the sun at the cell time) when it stays on the day of the
+    segment. `PainotettuKeskiarvo` (weighted mean) is still reported.
+  - **Segments without their data time.** qdpress draws nothing of a segment whose time is
+    not in its data (`NFmiPressParam::WritePS`). A one step segment gets a `condition.data`
+    (producer, a parameter of the data, `day`, `hour` in UTC with `hour_tz: "UTC"`,
+    `require: "time"`) on its group; a segment with several steps and a `DataNotNeeded`
+    segment get it on the layers of the time dependent objects of each step (not on the
+    objects written last of a `DataNotNeeded` segment, which qdpress draws anyway); tables of
+    several steps show missing values instead. Not for `YearData`, level loops and unmapped
+    producers.
   - `SolarElevation` needs no data: Dali computes it as qdpress does when the data lacks it.
   - `#Letter` with `AddStationName` (names written on a map through a mapping that matches
     every value) is a `name` cell; the mapped text before the name and the data condition are
@@ -245,7 +267,8 @@ rest of the product is converted.
   one text for all values (the unit `°C`) that text with the colour classes. All layers have the
   main parameter, `function` (`max`/`min`), `at` (the segment time) and the main cell's
   `aggregate`. Area operations over gridded data (an area mask), sums and means are reported.
-  `MaxLength` and `Capitalize` of `#ExtremePlace` are reported.
+  `#ExtremePlace` `MaxLength`, `Capitalize` and `FillWithUnderScore` are the layer `place`
+  object (`max_length`, `capitalize`, `fill`, and `none: "-"` for an extreme without a place).
 - **Graph partials → `chart` layers**: a `#SubImage` of a matplotlib partial listed in
   `data/converter/charts.json` (`fractiles_<place>`, `month_precipitation_<place>`,
   `year_precipitation_<place>`, from `partials/bin/do_*_graphs`/`do_*_precipitation_bars`)
