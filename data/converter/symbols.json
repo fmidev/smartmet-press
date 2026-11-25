@@ -1,0 +1,7 @@
+{
+ "comment": "Substitutes for symbol files missing from a qdpress symbol set: {set: {missing symbol: existing symbol}}. FMI Classic has no symbol_64 (WeatherSymbol3 64 heavy thunder; qdpress draws nothing), user decision 2026-11-25: draw symbol_63.",
+ "substitutes": {
+  "FMI/Classic": { "symbol_64": "symbol_63" },
+  "FMI/Weather/Classic": { "symbol_64": "symbol_63" }
+ }
+}

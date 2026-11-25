@@ -395,15 +395,47 @@ const std::map<std::string, double>& NFmiDaliWriter::Variables()
   return itsVariables;
 }
 
+// ----------------------------------------------------------------------
+/*!
+ * data/converter/symbols.json
+ */
+// ----------------------------------------------------------------------
+
+const Json::Value& NFmiDaliWriter::Symbols()
+{
+  if (!itsSymbolsRead)
+  {
+    itsSymbolsRead = true;
+    const std::string file = itsDataDir + "/symbols.json";
+    std::error_code ec;
+    if (std::filesystem::exists(file, ec))
+      itsSymbols = DaliJson::ReadFile(file);
+  }
+  return itsSymbols;
+}
+
 std::string NFmiDaliWriter::SymbolName(const std::string& theSet,
                                        const std::string& theSymbol,
                                        bool& theFound)
 {
   const std::string dir =
       NFmiSettings::Optional<std::string>("press::path", "") + "/symbols/" + theSet + "/";
-  const std::string file = dir + theSymbol + ".ai";
+  std::string symbol = theSymbol;
+  std::string file = dir + symbol + ".ai";
   theFound = NFmiFileSystem::FileExists(file);
-  const std::string name = DaliJson::Latin1ToUtf8("converted/symbols/" + theSet + "/" + theSymbol);
+  if (!theFound)
+  {
+    // A symbol missing from its set may have a substitute (data/converter/symbols.json), e.g.
+    // WeatherSymbol3 64 (heavy thunder) drawn with symbol_63 in the FMI Classic sets
+    const auto& substitute = Symbols()["substitutes"][theSet][theSymbol];
+    if (substitute.isString() && NFmiFileSystem::FileExists(dir + substitute.asString() + ".ai"))
+    {
+      symbol = substitute.asString();
+      file = dir + symbol + ".ai";
+      theFound = true;
+    }
+  }
+  const std::string name = DaliJson::Latin1ToUtf8("converted/symbols/" + theSet + "/" + symbol);
   std::ostringstream line;
   line << "symbol\t" << name << "\t" << DaliJson::Latin1ToUtf8(file) << "\t";
   itsAssets.insert(line.str());

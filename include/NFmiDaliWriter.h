@@ -413,6 +413,7 @@ class NFmiDaliWriter
                 double theWidth,
                 double theHeight);
   const Json::Value& Charts();
+  const Json::Value& Symbols();
   bool MakeNumberCell(Block& theBlock, NFmiParamRect* theRect, TableCell& theCell);
   bool MakeLetterCell(Block& theBlock, NFmiParamRect* theRect, TableCell& theCell);
   bool MakeSymbolCell(Block& theBlock, NFmiParamRect* theRect, TableCell& theCell);
@@ -492,6 +493,8 @@ class NFmiDaliWriter
   bool itsVariablesRead = false;
   Json::Value itsCharts;  // data/converter/charts.json (graph partials -> chart templates)
   bool itsChartsRead = false;
+  Json::Value itsSymbols;  // data/converter/symbols.json (substitutes of missing symbol files)
+  bool itsSymbolsRead = false;
   Json::Value itsPartials;  // data/converter/partials.json (live partials -> Dali views)
   bool itsPartialsRead = false;
   std::map<std::string, std::string> itsRefs;   // product refs: view name -> json: include
