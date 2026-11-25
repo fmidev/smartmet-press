@@ -464,6 +464,9 @@ class NFmiDaliWriter
   DaliPageTransform itsPage;
   std::string itsPageSource;
   double itsTolerance = 10;  // Tolerance of the start EPS (paragraph line fitting)
+  bool itsToleranceRead = false;
+  std::string itsStartEpsName;
+  double ParagraphTolerance();
   std::vector<Block> itsBlocks;
   std::vector<std::vector<Finding>> itsFindings;  // per block
   std::vector<DaliKeywordToken> itsTokens;        // keyword tokens of the .pss

@@ -541,6 +541,20 @@ void NFmiDaliWriter::ReadPreprocessed()
       itsLineStarts.push_back(i + 1);
 }
 
+// The Tolerance of the start EPS of the page size, read when a paragraph text needs it
+double NFmiDaliWriter::ParagraphTolerance()
+{
+  if (!itsToleranceRead)
+  {
+    itsToleranceRead = true;
+    const auto inc = NFmiSettings::Optional<std::string>("press::incpath", "");
+    if (inc.empty() || !StartEpsTolerance(inc + "/" + itsStartEpsName, itsTolerance))
+      itsNotes.push_back("No Tolerance in " + itsStartEpsName + ": paragraph texts use " +
+                         DaliJson::FormatNumber(itsTolerance));
+  }
+  return itsTolerance;
+}
+
 void NFmiDaliWriter::MakePage()
 {
   // The start EPS of the page size: its bounding box is the page (without BoundingBox) and its
@@ -567,10 +581,7 @@ void NFmiDaliWriter::MakePage()
       name = "startEpsUniversal.ps";
       break;
   }
-  const std::string file = NFmiSettings::Require<std::string>("press::incpath") + "/" + name;
-  if (!StartEpsTolerance(file, itsTolerance))
-    itsNotes.push_back("No Tolerance in " + name + ": paragraph texts use " +
-                       DaliJson::FormatNumber(itsTolerance));
+  itsStartEpsName = name;
 
   const NFmiRect& bb = itsProduct.itsBoundingBorder;
   if (!bb.IsEmpty())
@@ -585,6 +596,7 @@ void NFmiDaliWriter::MakePage()
   else
   {
     double box[4] = {0, 0, 0, 0};
+    const std::string file = NFmiSettings::Require<std::string>("press::incpath") + "/" + name;
     if (StartEpsBoundingBox(file, box))
       itsPage = DaliPageTransform(box[0], box[1], box[2], box[3]);
     itsPageSource = "PageSize (" + name + ")";

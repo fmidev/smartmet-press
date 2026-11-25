@@ -913,7 +913,7 @@ void NFmiDaliWriter::AddText(Block& theBlock,
       const double left = theScale.ScaleX(theText->itsLeftMargin);
       const double right = theScale.ScaleX(theText->itsRightMargin);
       width = right - left;
-      x = itsPage.X(left + theText->itsParagraphMove.X());
+      x = itsPage.X(left);  // qdpress ignores ParagraphMove X (Paragraph starts at the margin)
       if (theText->itsTopMargin > -100.)
       {
         // SetFirstText: the first baseline is Leading/2 below the top of the column
@@ -989,7 +989,7 @@ void NFmiDaliWriter::AddText(Block& theBlock,
     {
       layer["layout"] = "unicode";
       layer["hyphenate"] = "qdpress";
-      layer["tolerance"] = DaliJson::Number(itsTolerance);
+      layer["tolerance"] = DaliJson::Number(ParagraphTolerance());
       if (theText->itsIndent != 0)
         layer["indent"] = DaliJson::Number(theText->itsIndent);
       if (theText->itsEnvironment.AvoidOrphanSyllables())
