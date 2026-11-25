@@ -412,9 +412,9 @@ Json::Value NFmiDaliWriter::DataCondition(NFmiPressParam& theParam,
   if (parameter.empty())
     return Json::Value();
 
-  // The wall clock time in press.tz of the segment time. The winter time idiom (localHour) has
-  // the Finnish winter time UTC hour of the local hour
-  const NFmiMetTime now(1);
+  // The segment time as the hour of a UTC day, which does not move with daylight saving time
+  // between the conversion and the run (the table times of the other layers are the same). The
+  // winter time idiom (localHour) is the local hour 0 of the Finnish day in every season.
   int day = 0;
   int hour = 0;
   if (theBlock.localHour)
@@ -424,28 +424,15 @@ Json::Value NFmiDaliWriter::DataCondition(NFmiPressParam& theParam,
     DayAndHour(t, day, hour);
   }
   else
-  {
-    DaliLocalDayHour(theTime.GetYear(),
-                     theTime.GetMonth(),
-                     theTime.GetDay(),
-                     theTime.GetHour(),
-                     theTime.GetMin(),
-                     now.GetYear(),
-                     now.GetMonth(),
-                     now.GetDay(),
-                     now.GetHour(),
-                     now.GetMin(),
-                     "Europe/Helsinki",
-                     day,
-                     hour);
-    day -= static_cast<int>(itsProduct.itsEnvironment.GetDayAdvance());
-  }
+    DayAndHour(theTime, day, hour);
   Json::Value data(Json::objectValue);
   data["producer"] = producer;
   data["parameter"] = parameter;
   data["day"] = day;
   data["hour"] = hour;
   data["require"] = "time";
+  if (!theBlock.localHour)
+    data["hour_tz"] = "UTC";
   Json::Value condition(Json::objectValue);
   condition["data"] = data;
   return condition;
