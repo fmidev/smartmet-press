@@ -33,7 +33,36 @@ rest of the product is converted.
 | `<outdir>/settings.json` | The customer settings (switches and variables) from `season_status.txt`, see Conditions. It belongs to `dali/customers/press/press/settings.json`. |
 | `<outdir>/mappings/<table>.json` | Shared MultiMapping rules files of `multisymbol` cells (one per `.inc` and symbol set, the same contents from every product using them). They belong to `dali/customers/press/mappings/` of the customer. |
 
+| `<outdir>/symbols/<set>/mapping.json` | Symbol-set mappings of the weather symbol tables of `weathermap` blocks (`<set>` is the directory of the symbols, for example `converted/symbols/FMI/Weather/Classic`). They belong to `dali/customers/press/symbols/<set>/`. |
+| `<outdir>/superblocks/converted/<product>/<n>.json` | Superblock definitions of the repeated structures of the product. They belong to `dali/customers/press/superblocks/`. |
+| `<outdir>/areas/<name>.json`, `layers/isobands/converted/<partial>.json`, `layers/isolines/converted/<partial>.json` | Area presets and contour definitions of the live partials drawn as `weathermap` contours (data/converter/areas.json, contourmaps.json). They belong to `dali/customers/press/`. |
+
 `<product>` is the base name of the `.pre` file.
+
+### Blocks and superblocks
+
+The converter writes the blocks of docs/press-layers.md of smartmet-plugin-wms (8.3 to 8.8):
+
+- Every qdpress object group is a `group` (`x`, `y` instead of `tag` `g` with a translate).
+- A group of an optional background artwork and one `pointgrid` per time over hand-placed stations
+  (the same stations and cells, the places moving by a constant offset per time) is a `weathermap`
+  block with `towns`, `items`, `times` (`at` and `dx`/`dy`) and the artwork as `background`
+  (the block origin is the artwork corner, the places move accordingly). In a group with other
+  layers (time texts) the pointgrids are replaced by a `weathermap` child `<qid>_map`. The
+  weather symbol tables (value to symbol, one directory) are written once as the mapping of the
+  set (`symbols/<set>/mapping.json`) and the cell names the set. Pointgrids with their own
+  conditions, other stations or cells stay pointgrids.
+- A live partial listed in data/converter/contourmaps.json (the simple contour families of
+  `pal_skandinavia` and ECMWF) is a `weathermap` with one `contours` entry: area preset, the
+  isobands/isolines as include files, `smoothing` (`shape2ps` where the old view had the box
+  smoother, else the explicit smoother/filter). The block has the pixel size of the partial and the
+  image transform (`attributes.transform`); the clip of the image is a `group` around it. No
+  symbol map in the 56 products is aligned with a partial, so the converter does not merge them.
+  The other partials (kriging, the maps with an inside map and legends) stay views.
+- Sibling groups of one structure (same layers, values differing in at most 8 leaf values, at
+  least 4 layers) are instances of a `superblock`; the differing values are its parameters
+  (`day`, `x`, `towns`, ... by the key, typed `int`, `number`, `string`, `bool`, `object` or
+  `array`) with the first group's values as defaults. One-offs stay groups.
 
 ## What is converted
 

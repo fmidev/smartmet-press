@@ -6,6 +6,7 @@
 // ======================================================================
 
 #include "NFmiDaliWriter.h"
+#include "DaliBlocks.h"
 
 #include "DaliJson.h"
 #include "DaliTimeFormat.h"
@@ -1057,12 +1058,10 @@ Json::Value NFmiDaliWriter::MakeProduct() const
       [](const Block& theBlock, const std::string& theQid, const Json::Value& theLayers)
   {
     Json::Value layer(Json::objectValue);
-    layer["layer_type"] = "tag";
-    layer["tag"] = "g";
+    layer["layer_type"] = "group";
     layer["qid"] = theQid;
-    Json::Value attributes(Json::objectValue);
-    attributes["transform"] = DaliJson::Translate(theBlock.x, theBlock.y);
-    layer["attributes"] = attributes;
+    layer["x"] = DaliJson::Number(theBlock.x);
+    layer["y"] = DaliJson::Number(theBlock.y);
     auto conditions = DaliConditionJson(theBlock.conditions);
     for (const auto& dataCondition : theBlock.dataConditions)
       conditions.push_back(dataCondition);
@@ -1076,8 +1075,7 @@ Json::Value NFmiDaliWriter::MakeProduct() const
       for (std::size_t i = conditions.size() - 1; i > 0; i--)
       {
         Json::Value group(Json::objectValue);
-        group["layer_type"] = "tag";
-        group["tag"] = "g";
+        group["layer_type"] = "group";
         group["qid"] = theQid + "_condition_" + std::to_string(i);
         group["condition"] = conditions[i];
         group["layers"] = inner;
@@ -1142,6 +1140,10 @@ Json::Value NFmiDaliWriter::MakeProduct() const
   flushPage();
 
   product["views"] = views;
+
+  // Blocks and superblocks (weathermap, superblock), the files they need
+  itsBlockResult = DaliBlocks::Result();
+  DaliBlocks::Convert(product, itsProductName, itsBlockResult);
   return product;
 }
 
@@ -1225,7 +1227,12 @@ std::string NFmiDaliWriter::MakeReport() const
   else
     out << "- Page: unknown\n";
   out << "- Language: " << itsLanguage << "\n";
-  out << "- Top level objects: " << objectBlocks << " (each a group `g` with its translate)\n";
+  out << "- Top level objects: " << objectBlocks << " (each a `group` with its translate)\n";
+  out << "- Weathermap blocks: " << itsBlockResult.weathermaps << ", superblock instances: "
+      << itsBlockResult.superblocks << " of " << itsBlockResult.definitions
+      << " definitions; layers in the product " << itsBlockResult.layersBefore << " -> "
+      << itsBlockResult.layersAfter << " (+ " << itsBlockResult.definitionLayers
+      << " in the definitions)\n";
   out << "- Converted layers: " << itsLayerCount
       << " (texts, time texts, images, tables, pointgrids, extremes, charts)\n";
   out << "- Objects the parser did not create: " << unknownObjects << "\n";
@@ -1536,6 +1543,20 @@ void NFmiDaliWriter::Write(const std::string& theOutDir)
   for (const auto& line : itsAssets)
     assets += line + "\n";
   WriteWholeFile(base + ".assets.txt", assets);
+
+  // The files of the blocks: symbol-set mappings, superblock definitions, areas, isoband files
+  // (shared ones have the same contents from every product, written like the rules files)
+  std::map<std::string, Json::Value> blockFiles = itsExtraFiles;
+  for (const auto& file : itsBlockResult.files)
+    blockFiles[file.first] = file.second;
+  for (const auto& file : blockFiles)
+  {
+    const std::string name = theOutDir + "/" + file.first;
+    std::filesystem::create_directories(std::filesystem::path(name).parent_path());
+    const std::string tmp = name + "." + itsProductName + ".tmp";
+    WriteWholeFile(tmp, DaliJson::ToString(file.second));
+    std::filesystem::rename(tmp, name);
+  }
 
   // Shared MultiMapping rules files (the same contents from every product using them; written
   // through a temporary file so that parallel conversions do not see partial files)

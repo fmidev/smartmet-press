@@ -12,6 +12,7 @@
 
 #pragma once
 
+#include "DaliBlocks.h"
 #include "DaliConditions.h"
 #include "DaliText.h"
 
@@ -353,6 +354,16 @@ class NFmiDaliWriter
                       const std::string& theStem,
                       const std::string& theQid);
   const Json::Value& Partials();
+  // data/converter/contourmaps.json and areas.json: the live partials drawn as contourmap blocks
+  const Json::Value& Contours();
+  void AddContourMap(Block& theBlock,
+                     const std::string& theKey,
+                     const std::string& theQid,
+                     const Json::Value& theAt,
+                     const std::string& theTransform,
+                     double theXsize,
+                     double theYsize,
+                     NFmiPressImage* theImage);
   void AddSymbol(Block& theBlock,
                  const Group& theGroup,
                  NFmiPsSymbol* theSymbol,
@@ -508,6 +519,12 @@ class NFmiDaliWriter
   bool itsPartialsRead = false;
   std::map<std::string, std::string> itsRefs;   // product refs: view name -> json: include
   Json::Value itsDefsLayers{Json::arrayValue};  // defs.layers (clip paths of partial views)
+  // Contour maps of live partials (data/converter/contourmaps.json, areas.json)
+  Json::Value itsContours;
+  Json::Value itsAreas;
+  bool itsContoursRead = false;
+  std::map<std::string, Json::Value> itsExtraFiles;  // customer path -> contents (areas, isobands)
+  mutable DaliBlocks::Result itsBlockResult;         // the result of the last MakeProduct
 };
 
 // ======================================================================

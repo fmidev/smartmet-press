@@ -767,8 +767,7 @@ void NFmiDaliWriter::ConvertSegment(Block& theBlock)
               {
                 // a negated condition or an own data condition: a group holds the data condition
                 Json::Value group(Json::objectValue);
-                group["layer_type"] = "tag";
-                group["tag"] = "g";
+                group["layer_type"] = "group";
                 group["qid"] = layer["qid"].asString() + "_data_condition";
                 group["condition"] = condition;
                 Json::Value inner(Json::arrayValue);
@@ -1549,6 +1548,112 @@ void NFmiDaliWriter::AddImage(Block& theBlock,
  */
 // ----------------------------------------------------------------------
 
+const Json::Value& NFmiDaliWriter::Contours()
+{
+  if (!itsContoursRead)
+  {
+    itsContoursRead = true;
+    std::error_code ec;
+    const std::string file = itsDataDir + "/contourmaps.json";
+    if (std::filesystem::exists(file, ec))
+      itsContours = DaliJson::ReadFile(file);
+    const std::string areas = itsDataDir + "/areas.json";
+    if (std::filesystem::exists(areas, ec))
+      itsAreas = DaliJson::ReadFile(areas);
+  }
+  return itsContours;
+}
+
+// ----------------------------------------------------------------------
+/*!
+ * A live partial as a weathermap block with one contour entry: the contour layers, the area, the isobands include
+ * files and the smoothing come from data/converter/contourmaps.json and areas.json; the block
+ * has the size of the partial and the image transform of the EPS. The page space clip of the
+ * image is a group around the block.
+ */
+// ----------------------------------------------------------------------
+
+void NFmiDaliWriter::AddContourMap(Block& theBlock,
+                                   const std::string& theKey,
+                                   const std::string& theQid,
+                                   const Json::Value& theAt,
+                                   const std::string& theTransform,
+                                   double theXsize,
+                                   double theYsize,
+                                   NFmiPressImage* theImage)
+{
+  const Json::Value& spec = Contours()[theKey];
+  const std::string area = spec["area"].asString();
+  if (!itsAreas.isMember(area))
+    throw std::runtime_error("area `" + area + "` of the contour map `" + theKey +
+                             "` is not in areas.json");
+  itsExtraFiles["areas/" + area + ".json"] = itsAreas[area];
+
+  Json::Value map(Json::objectValue);
+  map["qid"] = theQid;
+  map["layer_type"] = "weathermap";
+  map["width"] = DaliJson::Number(theXsize);
+  map["height"] = DaliJson::Number(theYsize);
+  map["clip"] = false;
+  map["attributes"]["transform"] = theTransform;
+  map["area"] = area;
+
+  Json::Value contour(Json::objectValue);
+  contour["qid"] = "contour";
+  contour["parameter"] = spec["parameter"];
+  contour["producer"] = spec["producer"];
+  if (!theAt.isNull())
+    contour["at"] = theAt;
+  if (spec.isMember("isobands"))
+  {
+    itsExtraFiles["layers/isobands/converted/" + theKey + ".json"] = spec["isobands"];
+    contour["isobands"] = "json:isobands/converted/" + theKey + ".json";
+  }
+  if (spec.isMember("isolines"))
+  {
+    itsExtraFiles["layers/isolines/converted/" + theKey + ".json"] = spec["isolines"];
+    contour["isolines"] = "json:isolines/converted/" + theKey + ".json";
+  }
+  for (const char* name : {"isoband_attributes", "isoline_attributes", "labels", "time_aggregate",
+                           "smoothing"})
+    if (spec.isMember(name))
+      contour[name] = spec[name];
+  map["contours"] = Json::Value(Json::arrayValue);
+  map["contours"].append(contour);
+
+  Json::Value layer = map;
+  if (!theImage->itsClippingRect.IsEmpty())
+  {
+    // page coordinates, not scaled (NFmiPsWriting::WriteEPSConcatClipping); the clip path is
+    // outside the transform of the map, in the coordinates of the block group
+    const NFmiRect& clip = theImage->itsClippingRect;
+    const std::string id = theQid + "_clip";
+    Json::Value rect(Json::objectValue);
+    rect["layer_type"] = "tag";
+    rect["tag"] = "rect";
+    rect["attributes"]["x"] = DaliJson::FormatNumber(itsPage.X(clip.Left()) - theBlock.x);
+    rect["attributes"]["y"] = DaliJson::FormatNumber(itsPage.Y(clip.Bottom()) - theBlock.y);
+    rect["attributes"]["width"] = DaliJson::FormatNumber(clip.Width());
+    rect["attributes"]["height"] = DaliJson::FormatNumber(clip.Height());
+    Json::Value path(Json::objectValue);
+    path["layer_type"] = "tag";
+    path["tag"] = "clipPath";
+    path["attributes"]["id"] = id;
+    path["layers"] = Json::Value(Json::arrayValue);
+    path["layers"].append(rect);
+    itsDefsLayers.append(path);
+
+    layer = Json::Value(Json::objectValue);
+    layer["qid"] = theQid + "_clip_group";
+    layer["layer_type"] = "group";
+    layer["attributes"]["clip-path"] = "url(#" + id + ")";
+    layer["layers"] = Json::Value(Json::arrayValue);
+    layer["layers"].append(map);
+  }
+  theBlock.layers.append(layer);
+  ++itsLayerCount;
+}
+
 const Json::Value& NFmiDaliWriter::Partials()
 {
   if (!itsPartialsRead)
@@ -1641,7 +1746,6 @@ bool NFmiDaliWriter::AddPartialView(Block& theBlock,
   if (view.empty() || xsize <= 0 || ysize <= 0)
     return false;
   const std::string key = view.substr(view.rfind('/') + 1);
-  itsRefs[key] = "json:" + view + ".json";
 
   // View pixel (px, py) -> EPS point (px, ysize - py) -> page (the image scale and rotation) ->
   // Dali page coordinates: an affine map, written as translate/scale or matrix
@@ -1684,6 +1788,38 @@ bool NFmiDaliWriter::AddPartialView(Block& theBlock,
     theBlock.notes.push_back(theQid + ": Shear is not converted");
   if (!theImage->itsClippingPoints.empty())
     theBlock.notes.push_back(theQid + ": ClippingPath (a polygon) is not converted");
+
+  if (Contours().isMember(key))
+  {
+    // a contourmap block in the group of the object (group coordinates: the partial's
+    // placement is in page coordinates, the group is translated by the block origin)
+    std::string t = transform;
+    if (theBlock.x != 0 || theBlock.y != 0)
+    {
+      // shift the translation part of the matrix by the group origin
+      const auto open = t.find('(');
+      std::vector<double> c;
+      std::stringstream in(t.substr(open + 1, t.rfind(')') - open - 1));
+      std::string item;
+      while (std::getline(in, item, ','))
+        c.push_back(std::stod(item));
+      if (t.rfind("matrix", 0) == 0 && c.size() == 6)
+        t = "matrix(" + Coefficient(c[0]) + "," + Coefficient(c[1]) + "," + Coefficient(c[2]) +
+            "," + Coefficient(c[3]) + "," + Coefficient(c[4] - theBlock.x) + "," +
+            Coefficient(c[5] - theBlock.y) + ")";
+      else if (t.rfind("translate", 0) == 0 && c.size() == 2)
+      {
+        const auto sc = t.find("scale");
+        t = DaliJson::Translate(c[0] - theBlock.x, c[1] - theBlock.y) +
+            (sc == std::string::npos ? "" : " " + t.substr(sc));
+      }
+    }
+    AddContourMap(theBlock, key, theQid, at, t, xsize, ysize, theImage);
+    theBlock.notes.push_back(theQid + ": live partial `" + theStem +
+                             "` drawn from data by a contourmap block" + timeNote);
+    return true;
+  }
+  itsRefs[key] = "json:" + view + ".json";
 
   Json::Value inner(Json::objectValue);
   inner["qid"] = theQid + "_map";
