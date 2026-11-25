@@ -18,6 +18,7 @@
 #include "DaliJson.h"
 #include "DaliText.h"
 #include "DaliTimeFormat.h"
+#include "NFmiPressText.h"
 #include "NFmiPressTimeText.h"
 #include "NFmiExtremePlaceParamRect.h"
 #include "NFmiExtremeTimeParamRect.h"
@@ -1597,10 +1598,6 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
     theBlock.notes.push_back("Found " + std::to_string(rectRanges.size()) +
                              " #Parameters members for " + std::to_string(rects) +
                              " parsed cells: their keywords are not marked handled");
-  if (param.itsSymbols.itsPressScalingObjects.NumberOfItems() > 0)
-    theBlock.notes.push_back(
-        "#Text inside #Parameters (a constant text per station) is not "
-        "converted");
 
   // The segment's own keywords: everything outside the sub objects
   std::vector<std::pair<std::size_t, std::size_t>> own;
@@ -2074,6 +2071,41 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
   if (param.itsDayChangeText != nullptr)
     theBlock.notes.push_back("DayChangeText is not supported");
 
+  // ---- #Text inside #Parameters: a constant text at every station and time (NFmiSymbolGroup::
+  // WritePS: the text is drawn at the station point, not scaled again)
+  std::vector<Json::Value> constants;
+  {
+    NFmiVoidPtrIterator iter(param.itsSymbols.itsPressScalingObjects);
+    iter.Reset();
+    for (void* item = iter.Next(); item != nullptr; item = iter.Next())
+    {
+      auto* text = dynamic_cast<NFmiPressText*>(static_cast<NFmiPressScaling*>(item));
+      if (text == nullptr || text->itsText == nullptr || dynamic_cast<NFmiPressTimeText*>(text))
+      {
+        theBlock.notes.push_back("An object other than a #Text inside #Parameters is not converted");
+        continue;
+      }
+      if (text->itsSubText != nullptr || text->itsAddInFront.IsValue() ||
+          text->itsAddAfter.IsValue())
+        theBlock.notes.push_back("Sub texts and AddText of a #Text inside #Parameters are not converted");
+      const NFmiPoint sc = param.itsScale.GetScaling();
+      const double w = text->itsRectSize.X() * sc.X();
+      const double h = text->itsRectSize.Y() * sc.Y();
+      const NFmiRect abs(-w / 2, h / 2, w / 2, -h / 2);
+      const NFmiRect rect = abs.ToAbs(text->itsRelArea);
+      const double size = rect.Height();
+      Json::Value json(Json::objectValue);
+      json["type"] = "constant";
+      json["class"] = CellClass(
+          theBlock, Str(text->GetFont()), text->GetColor(), size, text->GetTextAlignment(), 0);
+      json["dx"] = DaliJson::Number(rect.Left() + rect.Width() / 2);
+      json["dy"] = DaliJson::Number(-(rect.Top() + size / 2) + DaliTextBaseline(size));
+      json["text"] = DaliPostScriptText(
+          Str(*text->itsText), text->fUpperCase ? 1 : (text->fLowerCase ? -1 : 0));
+      constants.push_back(json);
+    }
+  }
+
   // time groups: positions along the time axis an arithmetic progression (times.hours gives
   // every column its own hour)
   auto timeGroups = [&](int theRelHour)
@@ -2314,6 +2346,9 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
             cellsJson.append(json);
           }
         }
+
+        for (const auto& constant : constants)
+          cellsJson.append(constant);
 
         // station names: in the table of the first time step
         if (hasFirstStep && !names.empty())
