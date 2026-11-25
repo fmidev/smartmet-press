@@ -38,6 +38,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <optional>
 #include <regex>
 #include <sstream>
 
@@ -256,6 +257,64 @@ bool ReadBoundingBox(const std::string& theFile, double theBox[4])
   return false;
 }
 
+// The time fields a Dali time format prints: the date (day, month, year, names) and/or the hour
+// (hour, minute); a %{skeleton} by its pattern letters
+void FormatFields(const std::string& theFormat, bool& theDate, bool& theHour)
+{
+  theDate = false;
+  theHour = false;
+  for (std::size_t i = 0; i + 1 < theFormat.size(); i++)
+  {
+    if (theFormat[i] != '%')
+      continue;
+    std::size_t j = i + 1;
+    while (j < theFormat.size() && std::string("2-^~#").find(theFormat[j]) != std::string::npos)
+      ++j;
+    if (j >= theFormat.size())
+      break;
+    const char c = theFormat[j];
+    if (std::string("AaBbdmYy").find(c) != std::string::npos)
+      theDate = true;
+    else if (std::string("HMIklp").find(c) != std::string::npos)
+      theHour = true;
+    else if (c == '{')
+    {
+      const auto end = theFormat.find('}', j);
+      const auto skeleton =
+          theFormat.substr(j + 1, end == std::string::npos ? std::string::npos : end - j - 1);
+      for (char k : skeleton)
+      {
+        if (std::string("GyYuUrQqMLlwWdDFgEecC").find(k) != std::string::npos)
+          theDate = true;
+        else if (std::string("aBbhHKkjJms").find(k) != std::string::npos)
+          theHour = true;
+      }
+      j = (end == std::string::npos ? theFormat.size() : end);
+    }
+    i = j;
+  }
+}
+
+// The tokens of a Dali time format show the second time of the timetext (the flag 2)
+std::string SecondTimeFormat(const std::string& theFormat)
+{
+  std::string out;
+  for (std::size_t i = 0; i < theFormat.size(); i++)
+  {
+    out += theFormat[i];
+    if (theFormat[i] != '%' || i + 1 >= theFormat.size())
+      continue;
+    if (theFormat[i + 1] == '%')
+    {
+      out += '%';
+      ++i;
+      continue;
+    }
+    out += '2';
+  }
+  return out;
+}
+
 // One part of a (time) text: qdpress builds the text as AddInFront + text + AddAfter + sub text
 struct Piece
 {
@@ -270,6 +329,7 @@ struct Piece
   bool utc = false;
   bool clockHour = false;  // a given time text without Hour: the hour of the run
   std::string language;
+  int group = 0;  // the time of the timetext the piece shows: 0 the first, 1 the second
 
   // The same time as far as the format of this piece shows it
   bool SameTime(const Piece& other) const
@@ -321,66 +381,6 @@ void NFmiDaliWriter::DayAndHour(const NFmiMetTime& theTime, int& theDay, int& th
   theHour = theTime.GetHour();
 }
 
-// The value after '=' of the first keyword in [start, end) with one of the enum names
-std::string NFmiDaliWriter::BlockValue(const Block& /* theBlock */,
-                                       std::size_t theStart,
-                                       std::size_t theEnd,
-                                       const std::set<std::string>& theNames) const
-{
-  for (const auto& tok : itsTokens)
-  {
-    if (tok.offset < theStart || tok.offset >= theEnd || !tok.beforeEqual)
-      continue;
-    const auto* values = itsAliases.Find(tok.token);
-    if (values == nullptr)
-      continue;
-    bool match = false;
-    for (const auto& v : *values)
-      if (theNames.count(v.substr(v.find("::") + 2)) > 0)
-        match = true;
-    if (!match)
-      continue;
-    auto pos = itsText.find('=', tok.offset + tok.token.size());
-    if (pos == std::string::npos)
-      return "";
-    ++pos;
-    while (pos < itsText.size() && (itsText[pos] == ' ' || itsText[pos] == '\t'))
-      ++pos;
-    if (pos < itsText.size() && itsText[pos] == '"')
-    {
-      auto end = itsText.find('"', pos + 1);
-      return itsText.substr(pos + 1, end == std::string::npos ? std::string::npos : end - pos - 1);
-    }
-    auto end = pos;
-    while (end < itsText.size() && std::isspace(static_cast<unsigned char>(itsText[end])) == 0)
-      ++end;
-    return itsText.substr(pos, end - pos);
-  }
-  return "";
-}
-
-// ----------------------------------------------------------------------
-/*!
- * Dispatch a top level block
- */
-// ----------------------------------------------------------------------
-
-void NFmiDaliWriter::Convert(Block& theBlock)
-{
-  const auto& kind = theBlock.kind;
-  if (theBlock.object == nullptr && kind != "background")
-    return;
-
-  Group group;
-  group.x = DaliJson::Round(theBlock.x);
-  group.y = DaliJson::Round(theBlock.y);
-  group.qid = theBlock.qid;
-  group.start = theBlock.start;
-  group.end = theBlock.end;
-
-  auto* object = static_cast<NFmiPressScaling*>(const_cast<void*>(theBlock.object));
-
-  if (kind == "text" || kind == "columntext")
 Json::Value NFmiDaliWriter::DataCondition(NFmiPressParam& theParam,
                                           const Block& theBlock,
                                           const NFmiMetTime& theTime) const
@@ -451,6 +451,66 @@ Json::Value NFmiDaliWriter::DataCondition(NFmiPressParam& theParam,
   return condition;
 }
 
+// The value after '=' of the first keyword in [start, end) with one of the enum names
+std::string NFmiDaliWriter::BlockValue(const Block& /* theBlock */,
+                                       std::size_t theStart,
+                                       std::size_t theEnd,
+                                       const std::set<std::string>& theNames) const
+{
+  for (const auto& tok : itsTokens)
+  {
+    if (tok.offset < theStart || tok.offset >= theEnd || !tok.beforeEqual)
+      continue;
+    const auto* values = itsAliases.Find(tok.token);
+    if (values == nullptr)
+      continue;
+    bool match = false;
+    for (const auto& v : *values)
+      if (theNames.count(v.substr(v.find("::") + 2)) > 0)
+        match = true;
+    if (!match)
+      continue;
+    auto pos = itsText.find('=', tok.offset + tok.token.size());
+    if (pos == std::string::npos)
+      return "";
+    ++pos;
+    while (pos < itsText.size() && (itsText[pos] == ' ' || itsText[pos] == '\t'))
+      ++pos;
+    if (pos < itsText.size() && itsText[pos] == '"')
+    {
+      auto end = itsText.find('"', pos + 1);
+      return itsText.substr(pos + 1, end == std::string::npos ? std::string::npos : end - pos - 1);
+    }
+    auto end = pos;
+    while (end < itsText.size() && std::isspace(static_cast<unsigned char>(itsText[end])) == 0)
+      ++end;
+    return itsText.substr(pos, end - pos);
+  }
+  return "";
+}
+
+// ----------------------------------------------------------------------
+/*!
+ * Dispatch a top level block
+ */
+// ----------------------------------------------------------------------
+
+void NFmiDaliWriter::Convert(Block& theBlock)
+{
+  const auto& kind = theBlock.kind;
+  if (theBlock.object == nullptr && kind != "background")
+    return;
+
+  Group group;
+  group.x = DaliJson::Round(theBlock.x);
+  group.y = DaliJson::Round(theBlock.y);
+  group.qid = theBlock.qid;
+  group.start = theBlock.start;
+  group.end = theBlock.end;
+
+  auto* object = static_cast<NFmiPressScaling*>(const_cast<void*>(theBlock.object));
+
+  if (kind == "text" || kind == "columntext")
   {
     AddObject(theBlock, group, object, itsProduct.itsScale, object->itsPlace, nullptr);
     MarkHandled(theBlock.start, theBlock.end, &kTextNames);
@@ -640,6 +700,18 @@ void NFmiDaliWriter::ConvertSegment(Block& theBlock)
     ranges.push_back(r);
   }
 
+  // A one step segment is drawn only when its data has the segment time (all of it: the time
+  // dependent objects, the tables, the extremes); a segment with several steps drops the time
+  // dependent objects of the steps whose time is missing (a table shows missing values, the
+  // time columns cannot be dropped one by one)
+  const int segmentSteps = std::max<int>(1, static_cast<int>(param->itsNumberOfSteps));
+  if (segmentSteps == 1 && !param->fStationNotNeeded)
+  {
+    const auto condition = DataCondition(*param, theBlock, param->itsFirstPlotTime);
+    if (!condition.isNull())
+      theBlock.dataConditions.push_back(condition);
+  }
+
   ConvertTables(theBlock, param, ranges);
 
   auto objects = ListItems(param->itsTimeDepObjects);
@@ -700,25 +772,24 @@ void NFmiDaliWriter::ConvertSegment(Block& theBlock)
         group.x = DaliJson::Round(theBlock.x);
         group.y = DaliJson::Round(theBlock.y);
         group.qid = theBlock.qid + "_" + names[i] + (steps > 1 ? "_" + std::to_string(step) : "");
-  // A one step segment is drawn only when its data has the segment time (all of it: the time
-  // dependent objects, the tables, the extremes); a segment with several steps drops the time
-  // dependent objects of the steps whose time is missing (a table shows missing values, the
-  // time columns cannot be dropped one by one)
-  const int segmentSteps = std::max<int>(1, static_cast<int>(param->itsNumberOfSteps));
-  if (segmentSteps == 1 && !param->fStationNotNeeded)
-  {
-    const auto condition = DataCondition(*param, theBlock, param->itsFirstPlotTime);
-    if (!condition.isNull())
-      theBlock.dataConditions.push_back(condition);
-  }
-
         if (i < subs.size())
         {
           group.start = subs[i].start;
           group.end = subs[i].end;
         }
         NFmiPoint place = object->itsPlace + offsets[i];
+        const auto before = theBlock.layers.size();
         AddObject(theBlock, group, object, param->itsScale, place, &stepTime);
+        if (param->fStationNotNeeded ? !object->IsToWriteLast() : segmentSteps > 1)
+        {
+          // NFmiPressParam::WritePS: DoTimeDependent(false) only when the data has the segment
+          // time (the objects written last are drawn when the segment is, DataNotNeeded or not)
+          const auto condition = DataCondition(*param, theBlock, time);
+          if (!condition.isNull())
+            for (auto k = before; k < theBlock.layers.size(); k++)
+              if (!theBlock.layers[k].isMember("condition"))
+                theBlock.layers[k]["condition"] = condition;
+        }
       }
       offsets[i] += param->itsUnscaledSteps[index];
     }
@@ -778,18 +849,7 @@ Json::Value NFmiDaliWriter::FontAttributes(Block& theBlock,
   attributes["font-size"] = Px(theSize);
 
   const FmiGenericColor color = theText->GetColor();
-        const auto before = theBlock.layers.size();
   const std::string fill =
-        if (param->fStationNotNeeded ? !object->IsToWriteLast() : segmentSteps > 1)
-        {
-          // NFmiPressParam::WritePS: DoTimeDependent(false) only when the data has the segment
-          // time (the objects written last are drawn when the segment is, DataNotNeeded or not)
-          const auto condition = DataCondition(*param, theBlock, time);
-          if (!condition.isNull())
-            for (auto k = before; k < theBlock.layers.size(); k++)
-              if (!theBlock.layers[k].isMember("condition"))
-                theBlock.layers[k]["condition"] = condition;
-        }
       color.isRgb ? DaliRgbColor(color.color.rgb.red, color.color.rgb.green, color.color.rgb.blue)
                   : DaliCmykColor(color.color.cmyk.cyan,
                                   color.color.cmyk.magenta,
@@ -956,6 +1016,63 @@ void NFmiDaliWriter::AddText(Block& theBlock,
   }
 
   const Piece* firstTime = nullptr;
+
+  // The times of the pieces of a valid time text: the first, and a second one for the pieces that
+  // cannot show the first (a day or an hour the first time lacks: a piece prints only the fields
+  // of its format, the others are free). More than two times in one text cannot be one timetext.
+  std::optional<int> day0;
+  std::optional<int> hour0;
+  std::optional<int> day1;
+  std::optional<int> hour1;
+  bool hasSecond = false;
+  bool tooMany = false;
+  for (auto& piece : pieces)
+  {
+    if (!piece.time || piece.kind != "valid")
+      continue;
+    bool date = false;
+    bool hourUsed = false;
+    FormatFields(piece.format.format, date, hourUsed);
+    auto fits = [&](const std::optional<int>& d, const std::optional<int>& h)
+    { return (!date || !d || *d == piece.day) && (!hourUsed || !h || *h == piece.hour); };
+    if (firstTime == nullptr || (piece.kind == firstTime->kind && piece.utc == firstTime->utc))
+    {
+      if (fits(day0, hour0))
+      {
+        piece.group = 0;
+        if (date && !day0)
+          day0 = piece.day;
+        if (hourUsed && !hour0)
+          hour0 = piece.hour;
+      }
+      else if (!hasSecond || fits(day1, hour1))
+      {
+        piece.group = 1;
+        hasSecond = true;
+        if (date && !day1)
+          day1 = piece.day;
+        if (hourUsed && !hour1)
+          hour1 = piece.hour;
+      }
+      else
+      {
+        tooMany = true;
+        piece.group = 0;
+      }
+    }
+    if (firstTime == nullptr)
+      firstTime = &piece;
+  }
+  if (tooMany)
+    notes.push_back(
+        "More than two different times in one text cannot be one timetext: the third is printed "
+        "with the first time");
+  if (hasSecond)
+    for (auto& piece : pieces)
+      if (piece.time && piece.kind == "valid" && piece.group == 1)
+        piece.format.format = SecondTimeFormat(piece.format.format);
+
+  firstTime = nullptr;
   for (const auto& piece : pieces)
   {
     if (!piece.time)
@@ -964,9 +1081,9 @@ void NFmiDaliWriter::AddText(Block& theBlock,
       firstTime = &piece;
     else
     {
-      if (!piece.SameTime(*firstTime))
+      if (piece.kind != "valid" && !piece.SameTime(*firstTime))
         notes.push_back(
-            "Two times with different days/hours in one text (text after text) cannot be one "
+            "Two times of different kinds in one text (text after text) cannot be one "
             "timetext: the second is printed with the time of the first");
       if (piece.language != firstTime->language)
         notes.push_back("A sub time text in language " + piece.language +
@@ -1167,9 +1284,19 @@ void NFmiDaliWriter::AddText(Block& theBlock,
       layer["y"] = DaliJson::Number(y);
       if (firstTime->kind == "valid")
       {
-        layer["day"] = firstTime->day;
-        layer["hour"] = firstTime->hour;
+        // the first time: the fields its pieces print, else those of the first piece
+        const int day = day0.value_or(firstTime->day);
+        const int hour = hour0.value_or(firstTime->hour);
+        layer["day"] = day;
+        layer["hour"] = hour;
         layer["hour_tz"] = (theBlock.localHour ? "Europe/Helsinki" : "UTC");
+        if (hasSecond)
+        {
+          Json::Value second(Json::objectValue);
+          second["day"] = day1.value_or(day);
+          second["hour"] = hour1.value_or(hour);
+          layer["second"] = second;
+        }
       }
       if (firstTime->utc)
         layer["tz"] = "UTC";
