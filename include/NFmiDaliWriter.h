@@ -323,6 +323,7 @@ class NFmiDaliWriter
     double dx = 0;
     double dy = 0;
     std::string cls;
+    Json::Value suffix;  // the name cell time_suffix (a #SubTimeText), null if none
   };
 
   // Object conversion (NFmiDaliWriterObjects.cpp)

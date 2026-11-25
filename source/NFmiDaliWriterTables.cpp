@@ -18,6 +18,7 @@
 #include "DaliJson.h"
 #include "DaliText.h"
 #include "DaliTimeFormat.h"
+#include "NFmiPressTimeText.h"
 #include "NFmiExtremePlaceParamRect.h"
 #include "NFmiExtremeTimeParamRect.h"
 #include "NFmiLetterParamRect.h"
@@ -2014,6 +2015,60 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
       theBlock.notes.push_back("#StationNumber is converted as the station name");
     if (text->fAddLocalTime)
       theBlock.notes.push_back("#StationName AddLocalTime is not supported");
+    // NFmiPressText::Construct: the sub texts follow the name; a #SubTimeText shows the segment
+    // time ("Kokkola 21.11. klo 14"), which a name cell does as the time of its cell
+    for (auto* sub = text->itsSubText; sub != nullptr; sub = sub->itsSubText)
+    {
+      auto* timeText = dynamic_cast<NFmiPressTimeText*>(sub);
+      if (timeText == nullptr || !name.suffix.isNull())
+      {
+        theBlock.notes.push_back("A sub text of #StationName is not converted");
+        continue;
+      }
+      std::string language = itsLanguage;
+      switch (sub->itsLanguage)
+      {
+        case kFinnish:
+          language = "fi";
+          break;
+        case kSwedish:
+          language = "sv";
+          break;
+        case kEnglish:
+          language = "en";
+          break;
+        default:
+          break;
+      }
+      const DaliCase textCase =
+          sub->fUpperCase ? DaliCase::Upper : (sub->fLowerCase ? DaliCase::Lower : DaliCase::None);
+      std::string code;
+      DaliTimeFormat format;
+      if (timeText->itsStringNameTimeFormat.IsValue())
+      {
+        code = Str(timeText->itsStringNameTimeFormat);
+        format = DaliTranslateTimeCode(code, language, textCase);
+      }
+      else
+      {
+        code = "mask " + std::to_string(timeText->itsFormat);
+        format = DaliTranslateTimeMask(timeText->itsFormat, language, textCase);
+      }
+      for (const auto& gap : format.gaps)
+        theBlock.notes.push_back("#StationName time format `" + DaliJson::Latin1ToUtf8(code) +
+                                 "`: " + gap);
+      // '_' is a space (NFmiPressText::WriteString after the formatting)
+      name.suffix = Json::Value(Json::objectValue);
+      name.suffix["format"] = format.format;
+      if (timeText->fWriteAsUtc)
+        name.suffix["tz"] = "UTC";
+      // the Hour of the sub time text against the segment time (the first step)
+      const long shift = timeText->itsFirstPlotTime.DifferenceInHours(param.itsFirstPlotTime);
+      if (shift != 0)
+        name.suffix["hours"] = static_cast<Json::Int>(shift);
+      if (language != itsLanguage)
+        name.suffix["language"] = language;
+    }
     names.push_back(name);
   }
   if (param.itsDayChangeText != nullptr)
@@ -2267,7 +2322,7 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
           {
             const auto& name = names[n];
             const double along = static_cast<double>(firstStepPos) * stepSpacing;
-            if (n == 0)
+            if (n == 0 && name.suffix.isNull())
             {
               Json::Value header(Json::objectValue);
               header["class"] = name.cls;
@@ -2280,11 +2335,23 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
             }
             else
             {
+              // a name with the time of the cell is a name cell, also the first
+              if (n == 0)
+              {
+                Json::Value header(Json::objectValue);
+                header["draw"] = false;
+                if (locationsAreColumns)
+                  columnHeader = header;
+                else
+                  rowHeader = header;
+              }
               Json::Value json(Json::objectValue);
               json["type"] = "name";
               json["class"] = name.cls;
-              json["dx"] = DaliJson::Number(name.dx);
-              json["dy"] = DaliJson::Number(name.dy);
+              json["dx"] = DaliJson::Number(name.dx + (n == 0 ? (locationsAreColumns ? 0 : along) : 0));
+              json["dy"] = DaliJson::Number(name.dy + (n == 0 ? (locationsAreColumns ? along : 0) : 0));
+              if (!name.suffix.isNull())
+                json["time_suffix"] = name.suffix;
               Json::Value only(Json::arrayValue);
               only.append(static_cast<Json::Int>(firstStepPos));
               json[locationsAreColumns ? "active_rows" : "active_columns"] = only;
@@ -2421,6 +2488,8 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
                                        "dPsPlaceMove",
                                        "dColor",
                                        "dRGBColor"};
+    if (!names[n].suffix.isNull())
+      textNames.insert({"dSubTimeTextObject", "dTimeFormat", "dHour"});
     MarkHandled(stationTextRanges[n]->start, stationTextRanges[n]->end, HandledSet(textNames));
   }
 }
