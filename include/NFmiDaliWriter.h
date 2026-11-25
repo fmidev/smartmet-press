@@ -219,6 +219,9 @@ class NFmiDaliWriter
     std::vector<DaliCondition> conditions;
     std::vector<std::string> conditionSources;
     bool localHour = false;  // #ifWinterTime Hour = 22 #else Hour = 21: 00 local time
+    // data availability conditions of the whole group (a segment qdpress drops when its data
+    // time is missing): Dali "condition" objects, nested groups like the #if conditions
+    std::vector<Json::Value> dataConditions;
   };
 
   // Keywords in [start, end) whose Class::dEnum values have one of the enum names are handled
@@ -443,6 +446,11 @@ class NFmiDaliWriter
                          std::size_t theEnd,
                          const std::set<std::string>& theNames) const;
   void DayAndHour(const NFmiMetTime& theTime, int& theDay, int& theHour) const;
+  // The Dali condition "data" of a segment time (qdpress drops the segment when its time is
+  // not in the data); null when qdpress has no such test or Dali cannot express it
+  Json::Value DataCondition(NFmiPressParam& theParam,
+                            const Block& theBlock,
+                            const NFmiMetTime& theTime) const;
   void MarkHandled(std::size_t theStart, std::size_t theEnd, const std::set<std::string>* theNames);
   Json::Value MakeProduct() const;
   std::string MakeReport() const;

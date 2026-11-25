@@ -29,6 +29,7 @@
 #include "NFmiPsSymbol.h"
 #include "NFmiSettings.h"
 
+#include <newbase/NFmiEnumConverter.h>
 #include <newbase/NFmiFileSystem.h>
 #include <algorithm>
 #include <cctype>
@@ -380,6 +381,76 @@ void NFmiDaliWriter::Convert(Block& theBlock)
   auto* object = static_cast<NFmiPressScaling*>(const_cast<void*>(theBlock.object));
 
   if (kind == "text" || kind == "columntext")
+Json::Value NFmiDaliWriter::DataCondition(NFmiPressParam& theParam,
+                                          const Block& theBlock,
+                                          const NFmiMetTime& theTime) const
+{
+  // NFmiPressParam::WritePS: the segment is drawn when its data has the segment time (not for
+  // DataNotNeeded; a YearData segment moves the time to the year of the data; a level loop sets
+  // the level first)
+  if (theParam.itsDataIter == nullptr || theParam.fYearData || theParam.fIsLevelLoop)
+    return Json::Value();
+  std::string producer = itsDataDirs.empty() ? "" : itsProducers.Producer(itsDataDirs.front());
+  if (theParam.itsDataName.IsValue())
+    producer = itsProducers.Producer(Str(theParam.itsDataName));
+  if (producer.empty() || producer.rfind("unmapped:", 0) == 0)
+    return Json::Value();
+
+  // Dali requires a parameter of the data; the time does not depend on it
+  static NFmiEnumConverter converter;
+  std::string parameter;
+  auto* info = theParam.itsDataIter;
+  for (info->ResetParam(); info->NextParam(false);)
+  {
+    const std::string name = converter.ToString(info->Param().GetParamIdent());
+    if (!name.empty())
+    {
+      parameter = name;
+      break;
+    }
+  }
+  if (parameter.empty())
+    return Json::Value();
+
+  // The wall clock time in press.tz of the segment time. The winter time idiom (localHour) has
+  // the Finnish winter time UTC hour of the local hour
+  const NFmiMetTime now(1);
+  int day = 0;
+  int hour = 0;
+  if (theBlock.localHour)
+  {
+    NFmiMetTime t = theTime;
+    t.ChangeByHours(2);
+    DayAndHour(t, day, hour);
+  }
+  else
+  {
+    DaliLocalDayHour(theTime.GetYear(),
+                     theTime.GetMonth(),
+                     theTime.GetDay(),
+                     theTime.GetHour(),
+                     theTime.GetMin(),
+                     now.GetYear(),
+                     now.GetMonth(),
+                     now.GetDay(),
+                     now.GetHour(),
+                     now.GetMin(),
+                     "Europe/Helsinki",
+                     day,
+                     hour);
+    day -= static_cast<int>(itsProduct.itsEnvironment.GetDayAdvance());
+  }
+  Json::Value data(Json::objectValue);
+  data["producer"] = producer;
+  data["parameter"] = parameter;
+  data["day"] = day;
+  data["hour"] = hour;
+  data["require"] = "time";
+  Json::Value condition(Json::objectValue);
+  condition["data"] = data;
+  return condition;
+}
+
   {
     AddObject(theBlock, group, object, itsProduct.itsScale, object->itsPlace, nullptr);
     MarkHandled(theBlock.start, theBlock.end, &kTextNames);
@@ -629,6 +700,18 @@ void NFmiDaliWriter::ConvertSegment(Block& theBlock)
         group.x = DaliJson::Round(theBlock.x);
         group.y = DaliJson::Round(theBlock.y);
         group.qid = theBlock.qid + "_" + names[i] + (steps > 1 ? "_" + std::to_string(step) : "");
+  // A one step segment is drawn only when its data has the segment time (all of it: the time
+  // dependent objects, the tables, the extremes); a segment with several steps drops the time
+  // dependent objects of the steps whose time is missing (a table shows missing values, the
+  // time columns cannot be dropped one by one)
+  const int segmentSteps = std::max<int>(1, static_cast<int>(param->itsNumberOfSteps));
+  if (segmentSteps == 1 && !param->fStationNotNeeded)
+  {
+    const auto condition = DataCondition(*param, theBlock, param->itsFirstPlotTime);
+    if (!condition.isNull())
+      theBlock.dataConditions.push_back(condition);
+  }
+
         if (i < subs.size())
         {
           group.start = subs[i].start;
@@ -695,7 +778,18 @@ Json::Value NFmiDaliWriter::FontAttributes(Block& theBlock,
   attributes["font-size"] = Px(theSize);
 
   const FmiGenericColor color = theText->GetColor();
+        const auto before = theBlock.layers.size();
   const std::string fill =
+        if (param->fStationNotNeeded ? !object->IsToWriteLast() : segmentSteps > 1)
+        {
+          // NFmiPressParam::WritePS: DoTimeDependent(false) only when the data has the segment
+          // time (the objects written last are drawn when the segment is, DataNotNeeded or not)
+          const auto condition = DataCondition(*param, theBlock, time);
+          if (!condition.isNull())
+            for (auto k = before; k < theBlock.layers.size(); k++)
+              if (!theBlock.layers[k].isMember("condition"))
+                theBlock.layers[k]["condition"] = condition;
+        }
       color.isRgb ? DaliRgbColor(color.color.rgb.red, color.color.rgb.green, color.color.rgb.blue)
                   : DaliCmykColor(color.color.cmyk.cyan,
                                   color.color.cmyk.magenta,

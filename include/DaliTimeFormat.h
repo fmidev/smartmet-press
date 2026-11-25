@@ -57,6 +57,22 @@ int DaliDayOffset(int theYear,
                   int theNowMinute,
                   const std::string& theTimeZone);
 
+// The local date offset from the product day (as DaliDayOffset) and the local wall clock hour in
+// theTimeZone of a UTC time (a Dali "condition.data" day and hour)
+void DaliLocalDayHour(int theYear,
+                      int theMonth,
+                      int theDay,
+                      int theHour,
+                      int theMinute,
+                      int theNowYear,  // the run time, UTC
+                      int theNowMonth,
+                      int theNowDay,
+                      int theNowHour,
+                      int theNowMinute,
+                      const std::string& theTimeZone,
+                      int& theDayOffset,
+                      int& theLocalHour);
+
 // Literal ISO-8859-1 text as part of a Dali time format: '%' -> "%%", '_' -> ' ', UTF-8
 std::string DaliFormatLiteral(const std::string& theLatin1Text, DaliCase theCase = DaliCase::None);
 

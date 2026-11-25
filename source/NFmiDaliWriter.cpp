@@ -1052,7 +1052,9 @@ Json::Value NFmiDaliWriter::MakeProduct() const
     Json::Value attributes(Json::objectValue);
     attributes["transform"] = DaliJson::Translate(theBlock.x, theBlock.y);
     layer["attributes"] = attributes;
-    const auto conditions = DaliConditionJson(theBlock.conditions);
+    auto conditions = DaliConditionJson(theBlock.conditions);
+    for (const auto& dataCondition : theBlock.dataConditions)
+      conditions.push_back(dataCondition);
     if (conditions.empty())
       layer["layers"] = theLayers;
     else

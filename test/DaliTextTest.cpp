@@ -227,3 +227,31 @@ BOOST_AUTO_TEST_CASE(handled_keywords_exist)
       BOOST_CHECK(enums.count(name) == 1);
     }
 }
+
+// A UTC time as the local day and hour of the data condition (item: data availability)
+BOOST_AUTO_TEST_CASE(local_day_and_hour)
+{
+  const std::string tz = "Europe/Helsinki";
+  int day = 99;
+  int hour = 99;
+  // run 23.11. 10:00 UTC (12:00 local): product day 23.11.; 24.11. 10:00 UTC = 12:00 local
+  DaliLocalDayHour(2026, 11, 24, 10, 0, 2026, 11, 23, 10, 0, tz, day, hour);
+  BOOST_CHECK_EQUAL(day, 1);
+  BOOST_CHECK_EQUAL(hour, 12);
+  // 22 UTC in winter is 00 local of the next day
+  DaliLocalDayHour(2026, 11, 23, 22, 0, 2026, 11, 23, 10, 0, tz, day, hour);
+  BOOST_CHECK_EQUAL(day, 1);
+  BOOST_CHECK_EQUAL(hour, 0);
+  // summer time: 21 UTC is 00 local
+  DaliLocalDayHour(2026, 7, 10, 21, 0, 2026, 7, 10, 8, 0, tz, day, hour);
+  BOOST_CHECK_EQUAL(day, 1);
+  BOOST_CHECK_EQUAL(hour, 0);
+  // the run at 22:30 UTC is already the next local day (the product day)
+  DaliLocalDayHour(2026, 11, 24, 6, 0, 2026, 11, 23, 22, 30, tz, day, hour);
+  BOOST_CHECK_EQUAL(day, 0);
+  BOOST_CHECK_EQUAL(hour, 8);
+  // yesterday's 06 UTC
+  DaliLocalDayHour(2026, 11, 22, 6, 0, 2026, 11, 23, 10, 0, tz, day, hour);
+  BOOST_CHECK_EQUAL(day, -1);
+  BOOST_CHECK_EQUAL(hour, 8);
+}

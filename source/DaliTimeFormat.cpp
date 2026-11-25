@@ -158,6 +158,33 @@ int DaliDayOffset(int theYear,
   return date - productDay;
 }
 
+void DaliLocalDayHour(int theYear,
+                      int theMonth,
+                      int theDay,
+                      int theHour,
+                      int theMinute,
+                      int theNowYear,
+                      int theNowMonth,
+                      int theNowDay,
+                      int theNowHour,
+                      int theNowMinute,
+                      const std::string& theTimeZone,
+                      int& theDayOffset,
+                      int& theLocalHour)
+{
+  const auto zone = Fmi::TimeZoneFactory::instance().time_zone_from_string(theTimeZone);
+  const Fmi::DateTime now(
+      Fmi::Date(theNowYear, static_cast<unsigned>(theNowMonth), static_cast<unsigned>(theNowDay)),
+      Fmi::Hours(theNowHour) + Fmi::Minutes(theNowMinute));
+  const Fmi::Date productDay = Fmi::LocalDateTime(now, zone).local_time().date();
+  const Fmi::DateTime utc(
+      Fmi::Date(theYear, static_cast<unsigned>(theMonth), static_cast<unsigned>(theDay)),
+      Fmi::Hours(theHour) + Fmi::Minutes(theMinute));
+  const auto local = Fmi::LocalDateTime(utc, zone).local_time();
+  theDayOffset = local.date() - productDay;
+  theLocalHour = static_cast<int>(local.time_of_day().hours());
+}
+
 std::string DaliFormatLiteral(const std::string& theLatin1Text, DaliCase theCase)
 {
   std::string out;
