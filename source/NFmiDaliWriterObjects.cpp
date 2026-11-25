@@ -907,6 +907,7 @@ void NFmiDaliWriter::AddText(Block& theBlock,
     double x = itsPage.X(cx);
     double y = itsPage.Y(cy) + DaliTextBaseline(size);
     double width = 1000;
+    Json::Value shape;  // the polygon of an AreaPath text
     if (theText->fInParagraph)
     {
       const double left = theScale.ScaleX(theText->itsLeftMargin);
@@ -942,8 +943,22 @@ void NFmiDaliWriter::AddText(Block& theBlock,
         x = itsPage.X(left);
         y = itsPage.Y(top - lineStep / 2);
       }
-      notes.push_back(
-          "AreaPath/AreaBorders (text inside a path) is converted as a rectangular textblock");
+
+      // The area is the polygon: each line spans it at its baseline (SetNewMargins), the first
+      // baseline is half a line below its top (SetFirstText)
+      if (theText->itsFreePath.size() >= 3)
+      {
+        shape = Json::Value(Json::arrayValue);
+        for (const auto& point : theText->itsFreePath)
+        {
+          Json::Value corner(Json::arrayValue);
+          corner.append(DaliJson::Number(itsPage.X(point.X()) - theGroup.x));
+          corner.append(DaliJson::Number(itsPage.Y(point.Y()) - theGroup.y));
+          shape.append(corner);
+        }
+      }
+      else
+        notes.push_back("AreaPath with fewer than 3 points is converted as a rectangular textblock");
     }
     else if (alignment != kLeft)
       notes.push_back("A single line text from a file is left aligned in a textblock");
@@ -951,15 +966,30 @@ void NFmiDaliWriter::AddText(Block& theBlock,
     // qdpress justifies paragraphs unless NoJustification (the last line of a paragraph left)
     if (theText->fInParagraph && theText->fRightJustification)
       layer["align"] = "justify";
-    if (theText->itsIndent != 0)
-      notes.push_back("Indent " + DaliJson::FormatNumber(theText->itsIndent) +
-                      " of the first line is not converted");
 
     layer["layer_type"] = "textblock";
-    layer["x"] = DaliJson::Number(x - theGroup.x);
-    layer["y"] = DaliJson::Number(y - theGroup.y);
-    layer["width"] = DaliJson::Number(width);
+    if (shape.isNull())
+    {
+      layer["x"] = DaliJson::Number(x - theGroup.x);
+      layer["y"] = DaliJson::Number(y - theGroup.y);
+      layer["width"] = DaliJson::Number(width);
+    }
+    else
+      layer["shape"] = shape;
     layer["line_height"] = DaliJson::Number(lineStep);
+
+    // Paragraph and area texts are hyphenated as qdpress does (Paragraph of the start EPS): its
+    // own rules for the hyphenation points, the Tolerance of the start EPS and the Indent of the
+    // text, both in the units of the page as the line step is
+    if (paragraph)
+    {
+      layer["hyphenate"] = "qdpress";
+      layer["tolerance"] = DaliJson::Number(itsTolerance);
+      if (theText->itsIndent != 0)
+        layer["indent"] = DaliJson::Number(theText->itsIndent);
+      if (theText->itsEnvironment.AvoidOrphanSyllables())
+        layer["avoid_orphans"] = true;
+    }
     if (!file.empty())
     {
       const std::string dir = BlockValue(theBlock, theGroup.start, theGroup.end, {"dTextDir"});

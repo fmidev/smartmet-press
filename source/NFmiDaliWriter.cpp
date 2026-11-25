@@ -227,6 +227,23 @@ bool StartEpsBoundingBox(const std::string& theFileName, double box[4])
   return false;
 }
 
+// "/Tolerance 10 def" of a start EPS: the width a paragraph line may miss before the next word is
+// hyphenated
+bool StartEpsTolerance(const std::string& theFileName, double& theTolerance)
+{
+  std::ifstream in(theFileName);
+  std::string line;
+  while (std::getline(in, line))
+  {
+    if (line.rfind("/Tolerance", 0) == 0)
+    {
+      std::istringstream s(line.substr(10));
+      return static_cast<bool>(s >> theTolerance);
+    }
+  }
+  return false;
+}
+
 }  // namespace
 
 // ======================================================================
@@ -526,6 +543,35 @@ void NFmiDaliWriter::ReadPreprocessed()
 
 void NFmiDaliWriter::MakePage()
 {
+  // The start EPS of the page size: its bounding box is the page (without BoundingBox) and its
+  // Tolerance the one of the paragraph texts
+  std::string name;
+  switch (itsProduct.itsPageSize)
+  {
+    case kA3Maisema:
+      name = "startEpsA3Maisema.ps";
+      break;
+    case kA3:
+      name = "startEpsA3Potretti.ps";
+      break;
+    case kLetter:
+      name = "startEpsLetter.ps";
+      break;
+    case kA4Maisema:
+      name = "startEpsA4Maisema.ps";
+      break;
+    case kA4:
+      name = "startEpsA4Potretti.ps";
+      break;
+    default:
+      name = "startEpsUniversal.ps";
+      break;
+  }
+  const std::string file = NFmiSettings::Require<std::string>("press::incpath") + "/" + name;
+  if (!StartEpsTolerance(file, itsTolerance))
+    itsNotes.push_back("No Tolerance in " + name + ": paragraph texts use " +
+                       DaliJson::FormatNumber(itsTolerance));
+
   const NFmiRect& bb = itsProduct.itsBoundingBorder;
   if (!bb.IsEmpty())
   {
@@ -538,29 +584,6 @@ void NFmiDaliWriter::MakePage()
   }
   else
   {
-    std::string name;
-    switch (itsProduct.itsPageSize)
-    {
-      case kA3Maisema:
-        name = "startEpsA3Maisema.ps";
-        break;
-      case kA3:
-        name = "startEpsA3Potretti.ps";
-        break;
-      case kLetter:
-        name = "startEpsLetter.ps";
-        break;
-      case kA4Maisema:
-        name = "startEpsA4Maisema.ps";
-        break;
-      case kA4:
-        name = "startEpsA4Potretti.ps";
-        break;
-      default:
-        name = "startEpsUniversal.ps";
-        break;
-    }
-    std::string file = NFmiSettings::Require<std::string>("press::incpath") + "/" + name;
     double box[4] = {0, 0, 0, 0};
     if (StartEpsBoundingBox(file, box))
       itsPage = DaliPageTransform(box[0], box[1], box[2], box[3]);
