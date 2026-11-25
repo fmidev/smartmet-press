@@ -1258,7 +1258,17 @@ void NFmiDaliWriter::AddText(Block& theBlock,
     else if (alignment == kRight)
       attributes["text-anchor"] = "end";
     if (theText->itsCharSpace != 0)
-      attributes["letter-spacing"] = DaliJson::FormatNumber(theText->itsCharSpace);
+    {
+      // CharSpaceJustification: the "0. ashow" of NFmiPressText::WriteString adds it after every
+      // character. A length with a unit: librsvg and the browsers read it the same way (a plain
+      // number only as an SVG presentation attribute)
+      attributes["letter-spacing"] = DaliJson::FormatNumber(theText->itsCharSpace) + "px";
+      if (alignment != kLeft)
+        notes.push_back(
+            "CharSpaceJustification with a centred or right aligned text: qdpress aligns by the "
+            "width without the spacing, the SVG text-anchor includes it (a shift of the spacing "
+            "times the number of characters, half of it centred)");
+    }
     if (theText->itsRotatingAngle == 90.)
       attributes["transform"] =
           "rotate(-90 " + DaliJson::FormatNumber(x) + " " + DaliJson::FormatNumber(y) + ")";
