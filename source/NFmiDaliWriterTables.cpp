@@ -448,9 +448,22 @@ std::string NFmiDaliWriter::SymbolName(const std::string& theSet,
  */
 // ----------------------------------------------------------------------
 
-void NFmiDaliWriter::AddAggregate(Block& /* theBlock */, NFmiParamRect* theRect, TableCell& theCell)
+void NFmiDaliWriter::AddAggregate(Block& theBlock, NFmiParamRect* theRect, TableCell& theCell)
 {
   auto& r = *theRect;
+
+  // A multisymbol keeps the hour of the cell (Hour = 0 in a cell of a segment at 12): the night
+  // variants are chosen by the sun elevation at the cell time, which the window does not move.
+  // Only within the day of the segment time, where the window of the local day of the cell time
+  // is the window of the segment day.
+  bool keepHour = false;
+  if (theCell.kind == "multisymbol" && theCell.relHour != 0 && theBlock.object != nullptr)
+  {
+    const auto* param = static_cast<const NFmiPressParam*>(theBlock.object);
+    const int hour = static_cast<int>(param->itsFirstPlotTime.GetHour()) +
+                     (theBlock.localHour ? 2 : 0) + theCell.relHour;
+    keepHour = (hour >= 0 && hour <= 23);
+  }
   std::string function;
   switch (r.itsModifier)
   {
@@ -503,8 +516,11 @@ void NFmiDaliWriter::AddAggregate(Block& /* theBlock */, NFmiParamRect* theRect,
   if (r.fGivenHoursAreRelative)
   {
     // qdpress: the hours are relative to the cell's own hour (UpdateModifierTimes)
-    first += theCell.relHour;
-    last += theCell.relHour;
+    if (!keepHour)
+    {
+      first += theCell.relHour;
+      last += theCell.relHour;
+    }
     aggregate["relative"] = true;
     theCell.handled.insert("dGivenRelHours");
   }
@@ -539,7 +555,8 @@ void NFmiDaliWriter::AddAggregate(Block& /* theBlock */, NFmiParamRect* theRect,
     part.json["aggregate"] = aggregate;
   // The window is on the local day of the segment time (CalculatePeriodTime); an own Hour of
   // the cell only moves relative hours, which are folded into them above
-  theCell.relHour = 0;
+  if (!keepHour)
+    theCell.relHour = 0;
 }
 
 void NFmiDaliWriter::AddColourClasses(NFmiParamRect* theRect, TableCell& theCell)
@@ -710,8 +727,8 @@ bool NFmiDaliWriter::MakeCell(Block& theBlock,
   if (!ok)
     return false;
 
-  if (theCell.kind != "time" && theCell.kind != "suntime" && theCell.kind != "image" &&
-      theCell.kind != "multisymbol")
+  // A multisymbol integrates every parameter over the period of the cell
+  if (theCell.kind != "time" && theCell.kind != "suntime" && theCell.kind != "image")
   {
     AddAggregate(theBlock, theRect, theCell);
     // YearData (NFmiPressParam::WritePS): the segment time gets the year of the data
@@ -737,9 +754,6 @@ bool NFmiDaliWriter::MakeCell(Block& theBlock,
       }
     }
   }
-  else if (theCell.kind == "multisymbol" && r.itsModifier != kNoneModifier)
-    theCell.notes.push_back(
-        "time integration of MultiMapping parameters is not supported (momentary values)");
   if (theCell.kind == "number" || theCell.kind == "text")
     AddColourClasses(theRect, theCell);
 
