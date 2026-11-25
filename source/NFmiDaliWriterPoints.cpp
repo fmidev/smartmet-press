@@ -632,13 +632,28 @@ void NFmiDaliWriter::ConvertExtremes(Block& theBlock,
         const std::string after = DaliPostScriptText(Str(text->itsAddAfter));
         layer["text"] = front + "{place}" + after;
         layer["missing"] = front + "-" + after;
+        // NFmiExtremePlaceParamRect::WritePS: "-" without a location, MaxLength (CutOffString),
+        // FillWithUnderScore, then Capitalize (NFmiTextParamRect::Construct)
+        Json::Value place(Json::objectValue);
+        place["none"] = "-";
         if (text->itsMaxLen > 0)
-          theBlock.notes.push_back(cell.qid + " (place): MaxLength " +
-                                   std::to_string(text->itsMaxLen) +
-                                   " (qdpress cuts longer station names) is not supported");
-        if (text->fFirstUpperCase || text->fUpperCase || text->fLowerCase)
-          theBlock.notes.push_back(cell.qid +
-                                   " (place): Capitalize/UpperCase/LowerCase is not supported");
+          place["max_length"] = static_cast<Json::Int>(text->itsMaxLen);
+        if (text->fFillWithUnderscore)
+        {
+          if (text->itsMaxLen > 0)
+            place["fill"] = "_";
+          else
+            theBlock.notes.push_back(cell.qid + " (place): FillWithUnderScore without MaxLength");
+        }
+        if (text->fFirstUpperCase)
+          place["capitalize"] = true;
+        layer["place"] = place;
+        // the text without a value is the "-" of the place, padded as well
+        if (place.isMember("fill"))
+          layer["missing"] =
+              front + "-" + std::string(text->itsMaxLen > 1 ? text->itsMaxLen - 1 : 0, '_') + after;
+        if (text->fUpperCase || text->fLowerCase)
+          theBlock.notes.push_back(cell.qid + " (place): UpperCase/LowerCase is not supported");
         // qdpress: the location set by the last area operation cell before this one
         for (std::size_t k = i; k-- > 0;)
         {
@@ -650,7 +665,11 @@ void NFmiDaliWriter::ConvertExtremes(Block& theBlock,
             placeNoteGiven = true;
           break;
         }
-        cell.handled.insert({"dAddTextInFront", "dAddTextAfter", "dPRMaxTextLength"});
+        cell.handled.insert({"dAddTextInFront",
+                             "dAddTextAfter",
+                             "dPRMaxTextLength",
+                             "dPRFirstUpperCase",
+                             "dFillWithUnderscore"});
       }
       else if (cell.kind == "number")
       {
