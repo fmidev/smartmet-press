@@ -8,6 +8,7 @@
 #include "NFmiDaliWriter.h"
 
 #include "DaliJson.h"
+#include "DaliTimeFormat.h"
 #include "NFmiNamedQueryData.h"
 #include "NFmiPressErrors.h"
 #include "NFmiPressImage.h"
@@ -1000,6 +1001,16 @@ Json::Value NFmiDaliWriter::MakeProduct() const
     page["unit"] = "pt";
     press["page"] = page;
   }
+  // qdpress prints the English weekday of Ww with two letters; Www (three letters) is Dali's
+  // own %a, so a product using both keeps the Dali names
+  const auto& english = DaliEnglishWeekdays();
+  if (english.twoLetters && !english.threeLetters)
+  {
+    Json::Value weekdays(Json::arrayValue);
+    for (const char* day : {"Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"})
+      weekdays.append(day);
+    press["names"]["en"]["weekdays_abbr"] = weekdays;
+  }
   product["press"] = press;
 
   Json::Value projection(Json::objectValue);
@@ -1456,6 +1467,7 @@ std::string NFmiDaliWriter::MakeReport() const
 
 void NFmiDaliWriter::Write(const std::string& theOutDir)
 {
+  DaliEnglishWeekdays() = DaliEnglishWeekdayUse();
   itsProducers.Load(itsDataDir + "/producers.json");
   itsAliases.Load(itsDataDir + "/aliases.json");
   itsFonts.Load(itsDataDir + "/fonts.json");

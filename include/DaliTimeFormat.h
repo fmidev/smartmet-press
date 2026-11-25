@@ -30,6 +30,16 @@ struct DaliTimeFormat
   std::vector<std::string> gaps;  // what Dali cannot reproduce (empty: exact)
 };
 
+// The English weekday tokens the translations since the last reset used: qdpress prints two
+// letters for Ww (Mo Tu We Th Fr Sa Su), three for Www (Mon). Dali's %a of the language en
+// prints three, so the product gets a press.names weekdays_abbr override when only Ww was used.
+struct DaliEnglishWeekdayUse
+{
+  bool twoLetters = false;
+  bool threeLetters = false;
+};
+DaliEnglishWeekdayUse& DaliEnglishWeekdays();
+
 // A qdpress time code (ISO-8859-1) in the given language (fi, sv, en, ...).
 // Tokens: YYYY yyyy YY MM M DD dd D HH hh H mm, Wwww wwww WWWW Www www WWW Ww ww WW,
 // Nnnn nnnn NNNN Nnn nnn NNN, Tttt tttt TTTT (with an optional +n/-n), I; the longest match

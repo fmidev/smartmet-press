@@ -95,14 +95,17 @@ class Translator
   // Ww: the first two letters of the weekday
   void ShortWeekday(NameStyle theStyle, const std::string& theToken)
   {
+    // English: the product's press.names weekdays_abbr has the two letters (Mo)
     if (itsLanguage == "en")
-      Gap("'" + theToken + "': qdpress prints two letters of an English weekday (Mo), Dali three");
+      DaliEnglishWeekdays().twoLetters = true;
     Name('a', theStyle, theToken);
   }
 
   // Www: the first three letters of the weekday
   void ThreeLetterWeekday(NameStyle theStyle, const std::string& theToken)
   {
+    if (itsLanguage == "en")
+      DaliEnglishWeekdays().threeLetters = true;
     if (itsLanguage != "en")
       Gap("'" + theToken +
           "': three letters of the weekday have no Dali token in this language (short "
@@ -138,6 +141,12 @@ NameStyle StyleOf(const std::string& theToken)
 }
 
 }  // namespace
+
+DaliEnglishWeekdayUse& DaliEnglishWeekdays()
+{
+  static DaliEnglishWeekdayUse use;
+  return use;
+}
 
 int DaliDayOffset(int theYear,
                   int theMonth,

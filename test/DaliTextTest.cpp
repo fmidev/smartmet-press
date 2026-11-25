@@ -68,7 +68,7 @@ const Case kCases[] = {
     {"tttt+1", "fi", "%A", false},
     {"Nnn", "fi", "%~b", false},
     {"Www", "fi", "%~a", false},
-    {"Ww", "en", "%~a", false},
+    {"Ww", "en", "%~a", true},  // the product gets press.names en weekdays_abbr
     {"I", "fi", "", false},
     {"wwww", "en", "%A", false},
 };
@@ -254,4 +254,24 @@ BOOST_AUTO_TEST_CASE(local_day_and_hour)
   DaliLocalDayHour(2026, 11, 22, 6, 0, 2026, 11, 23, 10, 0, tz, day, hour);
   BOOST_CHECK_EQUAL(day, -1);
   BOOST_CHECK_EQUAL(hour, 8);
+}
+
+// The English two letter weekday of qdpress (Ww) is recorded for the press.names override
+BOOST_AUTO_TEST_CASE(english_two_letter_weekday)
+{
+  DaliEnglishWeekdays() = DaliEnglishWeekdayUse();
+  DaliTranslateTimeCode("Wwww D.M.", "en");
+  BOOST_CHECK(!DaliEnglishWeekdays().twoLetters);
+  const auto two = DaliTranslateTimeCode("Ww D.M.", "en");
+  BOOST_CHECK_EQUAL(two.format, "%~a %-d.%-m.");
+  BOOST_CHECK(two.gaps.empty());
+  BOOST_CHECK(DaliEnglishWeekdays().twoLetters);
+  BOOST_CHECK(!DaliEnglishWeekdays().threeLetters);
+  // Finnish Ww is not recorded
+  DaliEnglishWeekdays() = DaliEnglishWeekdayUse();
+  DaliTranslateTimeCode("Ww", "fi");
+  BOOST_CHECK(!DaliEnglishWeekdays().twoLetters);
+  DaliTranslateTimeCode("Www", "en");
+  BOOST_CHECK(DaliEnglishWeekdays().threeLetters);
+  DaliEnglishWeekdays() = DaliEnglishWeekdayUse();
 }
