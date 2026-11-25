@@ -136,3 +136,23 @@ BOOST_AUTO_TEST_CASE(repeated_groups_become_a_superblock)
   BOOST_CHECK_EQUAL(def["layers"][0]["qid"].asString(), "a");  // relative qids
   BOOST_CHECK_EQUAL(def["layers"][0]["day"].asString(), "$day");
 }
+
+BOOST_AUTO_TEST_CASE(groups_with_contours_are_not_superblocks)
+{
+  auto group = [](const std::string& qid, int day)
+  {
+    std::ostringstream s;
+    s << R"({"layer_type":"group","qid":")" << qid << R"(","x":0,"y":0,"layers":[
+      {"qid":")" << qid << R"(_a","layer_type":"weathermap","contours":[{"at":{"day":)" << day
+      << R"(}}]},
+      {"qid":")" << qid << R"(_b","layer_type":"timetext"},
+      {"qid":")" << qid << R"(_c","layer_type":"timetext"},
+      {"qid":")" << qid << R"(_d","layer_type":"timetext"}]})";
+    return s.str();
+  };
+  Json::Value product =
+      parse(R"({"views":[{"qid":"page","layers":[)" + group("s1", 1) + "," + group("s2", 2) + "]}]}");
+  DaliBlocks::Result result;
+  DaliBlocks::Convert(product, "prod", result);
+  BOOST_CHECK_EQUAL(result.superblocks, 0u);
+}

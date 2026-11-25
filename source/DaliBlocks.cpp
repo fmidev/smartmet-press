@@ -504,6 +504,22 @@ bool StripQids(Json::Value& theLayers, const std::string& thePrefix)
   return true;
 }
 
+// A weathermap with contours inside: its contour times ('at') are resolved by the server only
+// for the layers of the product JSON, not for those of a superblock definition
+bool HasContours(const Json::Value& theLayers)
+{
+  if (!theLayers.isArray())
+    return false;
+  for (const auto& layer : theLayers)
+  {
+    if (!layer.isObject())
+      continue;
+    if (layer.isMember("contours") || HasContours(layer["layers"]))
+      return true;
+  }
+  return false;
+}
+
 std::string Signature(const Json::Value& theGroup)
 {
   std::string s = std::to_string(theGroup["layers"].size()) + ":";
@@ -527,7 +543,7 @@ void ConvertSuperBlocks(Json::Value& theLayers,
   {
     const auto& layer = theLayers[i];
     if (IsGroup(layer) && layer["layers"].isArray() && layer["layers"].size() >= 2 &&
-        CountLayers(layer["layers"]) >= 4 && !layer.get("qid", "").asString().empty() &&
+        CountLayers(layer["layers"]) >= 4 && !HasContours(layer["layers"]) && !layer.get("qid", "").asString().empty() &&
         layer.isMember("x") && layer.isMember("y") &&
         OnlyKeys(layer, {"qid", "layer_type", "x", "y", "condition", "attributes", "layers"}))
       classes[Signature(layer)].push_back(i);
