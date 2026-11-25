@@ -1522,6 +1522,11 @@ void NFmiDaliWriter::Write(const std::string& theOutDir)
     std::filesystem::rename(tmp, name);
   }
 
+  if (DaliEnglishWeekdays().twoLetters && DaliEnglishWeekdays().threeLetters)
+    itsNotes.push_back(
+        "English Ww (two letters, Mo) and Www (three letters) in one product: Dali has one short "
+        "weekday name list, both print three letters (no press.names override)");
+
   const std::string base = theOutDir + "/" + itsProductName;
   WriteWholeFile(base + ".json", DaliJson::ToString(MakeProduct()));
   WriteWholeFile(base + ".report.md", MakeReport());

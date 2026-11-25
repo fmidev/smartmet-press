@@ -1,0 +1,26 @@
+// Crafted case: a #ComputerTime (kind now) followed by two valid sub time texts with different days.
+// qdpress -J must write one timetext of kind now WITHOUT the flag 2 in the format (no second) and a
+// report note; before the fix the format had %2 and Dali refused the layer. Run:
+//   qdpress -c <conf> -p timetext_now_two_valid -J <dir> test/fixtures/timetext_now_two_valid.pre
+#!PressProduct
+TuoteNimiFormaatti = DatanAikaleima/crafti1
+Data = /data/copy/smartmet/data/pal/skandinavia/pinta/querydata
+Arkki = A4
+
+#ComputerTime
+    Font = Helvetica
+    Size = 9
+    Place = 10 100
+    Format = "D.M."
+    Alignment = Left
+    #SubText
+        Text = "_"
+    #SubTimeText
+        Day = 1
+        Format = "D.M."
+    #SubText
+        Text = "_"
+    #SubTimeText
+        Day = 3
+        Format = "D.M."
+#LOPPU

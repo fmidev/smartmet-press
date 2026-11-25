@@ -396,22 +396,6 @@ Json::Value NFmiDaliWriter::DataCondition(NFmiPressParam& theParam,
   if (producer.empty() || producer.rfind("unmapped:", 0) == 0)
     return Json::Value();
 
-  // Dali requires a parameter of the data; the time does not depend on it
-  static NFmiEnumConverter converter;
-  std::string parameter;
-  auto* info = theParam.itsDataIter;
-  for (info->ResetParam(); info->NextParam(false);)
-  {
-    const std::string name = converter.ToString(info->Param().GetParamIdent());
-    if (!name.empty())
-    {
-      parameter = name;
-      break;
-    }
-  }
-  if (parameter.empty())
-    return Json::Value();
-
   // The segment time as the hour of a UTC day, which does not move with daylight saving time
   // between the conversion and the run (the table times of the other layers are the same). The
   // winter time idiom (localHour) is the local hour 0 of the Finnish day in every season.
@@ -427,7 +411,6 @@ Json::Value NFmiDaliWriter::DataCondition(NFmiPressParam& theParam,
     DayAndHour(theTime, day, hour);
   Json::Value data(Json::objectValue);
   data["producer"] = producer;
-  data["parameter"] = parameter;
   data["day"] = day;
   data["hour"] = hour;
   data["require"] = "time";
@@ -774,8 +757,26 @@ void NFmiDaliWriter::ConvertSegment(Block& theBlock)
           const auto condition = DataCondition(*param, theBlock, time);
           if (!condition.isNull())
             for (auto k = before; k < theBlock.layers.size(); k++)
-              if (!theBlock.layers[k].isMember("condition"))
-                theBlock.layers[k]["condition"] = condition;
+            {
+              auto& layer = theBlock.layers[k];
+              if (!layer.isMember("condition"))
+                layer["condition"] = condition;
+              else if (!layer["condition"].isMember("data") && !layer["condition"].get("not", false).asBool())
+                layer["condition"]["data"] = condition["data"];  // the keys of a condition are ANDed
+              else
+              {
+                // a negated condition or an own data condition: a group holds the data condition
+                Json::Value group(Json::objectValue);
+                group["layer_type"] = "tag";
+                group["tag"] = "g";
+                group["qid"] = layer["qid"].asString() + "_data_condition";
+                group["condition"] = condition;
+                Json::Value inner(Json::arrayValue);
+                inner.append(layer);
+                group["layers"] = inner;
+                layer = group;
+              }
+            }
         }
       }
       offsets[i] += param->itsUnscaledSteps[index];
@@ -1003,41 +1004,66 @@ void NFmiDaliWriter::AddText(Block& theBlock,
   }
 
   const Piece* firstTime = nullptr;
+  for (const auto& piece : pieces)
+    if (piece.time)
+    {
+      firstTime = &piece;
+      break;
+    }
 
   // The times of the pieces of a valid time text: the first, and a second one for the pieces that
   // cannot show the first (a day or an hour the first time lacks: a piece prints only the fields
   // of its format, the others are free). More than two times in one text cannot be one timetext.
+  // Only a text whose first time piece is a valid time is grouped; other kinds keep one time.
   std::optional<int> day0;
   std::optional<int> hour0;
   std::optional<int> day1;
   std::optional<int> hour1;
+  std::optional<int> dateHour0;  // the UTC hour of the date pieces of the group
+  std::optional<int> dateHour1;
   bool hasSecond = false;
   bool tooMany = false;
-  for (auto& piece : pieces)
-  {
-    if (!piece.time || piece.kind != "valid")
-      continue;
-    bool date = false;
-    bool hourUsed = false;
-    FormatFields(piece.format.format, date, hourUsed);
-    auto fits = [&](const std::optional<int>& d, const std::optional<int>& h)
-    { return (!date || !d || *d == piece.day) && (!hourUsed || !h || *h == piece.hour); };
-    if (firstTime == nullptr || (piece.kind == firstTime->kind && piece.utc == firstTime->utc))
+  // The local date of a piece depends on its UTC hour near midnight (21-23 UTC is the next
+  // Finnish day): such date pieces share a time only with the same hour
+  auto sensitive = [](int theHour) { return theHour >= 21; };
+  if (firstTime != nullptr && firstTime->kind == "valid")
+    for (auto& piece : pieces)
     {
-      if (fits(day0, hour0))
+      if (!piece.time || piece.kind != "valid" || piece.utc != firstTime->utc)
+        continue;
+      bool date = false;
+      bool hourUsed = false;
+      FormatFields(piece.format.format, date, hourUsed);
+      auto fits = [&](const std::optional<int>& d,
+                      const std::optional<int>& h,
+                      const std::optional<int>& dh)
+      {
+        if (date && d && *d != piece.day)
+          return false;
+        if (date && dh && *dh != piece.hour && (sensitive(*dh) || sensitive(piece.hour)))
+          return false;
+        if (hourUsed && h && *h != piece.hour)
+          return false;
+        return true;
+      };
+      if (fits(day0, hour0, dateHour0))
       {
         piece.group = 0;
         if (date && !day0)
           day0 = piece.day;
+        if (date && !dateHour0)
+          dateHour0 = piece.hour;
         if (hourUsed && !hour0)
           hour0 = piece.hour;
       }
-      else if (!hasSecond || fits(day1, hour1))
+      else if (!hasSecond || fits(day1, hour1, dateHour1))
       {
         piece.group = 1;
         hasSecond = true;
         if (date && !day1)
           day1 = piece.day;
+        if (date && !dateHour1)
+          dateHour1 = piece.hour;
         if (hourUsed && !hour1)
           hour1 = piece.hour;
       }
@@ -1047,9 +1073,6 @@ void NFmiDaliWriter::AddText(Block& theBlock,
         piece.group = 0;
       }
     }
-    if (firstTime == nullptr)
-      firstTime = &piece;
-  }
   if (tooMany)
     notes.push_back(
         "More than two different times in one text cannot be one timetext: the third is printed "
@@ -1059,18 +1082,22 @@ void NFmiDaliWriter::AddText(Block& theBlock,
       if (piece.time && piece.kind == "valid" && piece.group == 1)
         piece.format.format = SecondTimeFormat(piece.format.format);
 
-  firstTime = nullptr;
+  bool firstSeen = false;
   for (const auto& piece : pieces)
   {
     if (!piece.time)
       continue;
-    if (firstTime == nullptr)
-      firstTime = &piece;
+    if (!firstSeen)
+      firstSeen = true;
     else
     {
-      if (piece.kind != "valid" && !piece.SameTime(*firstTime))
+      // a piece of another kind, or a valid piece with another zone mode, or a valid time the
+      // grouping did not make a second one: printed with the first time
+      const bool grouped = firstTime->kind == "valid" && piece.kind == "valid" &&
+                           piece.utc == firstTime->utc;
+      if (!grouped && !piece.SameTime(*firstTime))
         notes.push_back(
-            "Two times of different kinds in one text (text after text) cannot be one "
+            "Two times of different kinds or zones in one text (text after text) cannot be one "
             "timetext: the second is printed with the time of the first");
       if (piece.language != firstTime->language)
         notes.push_back("A sub time text in language " + piece.language +
@@ -1299,7 +1326,7 @@ void NFmiDaliWriter::AddText(Block& theBlock,
         {
           Json::Value second(Json::objectValue);
           second["day"] = day1.value_or(day);
-          second["hour"] = hour1.value_or(hour);
+          second["hour"] = hour1.value_or(dateHour1.value_or(hour));
           layer["second"] = second;
         }
       }

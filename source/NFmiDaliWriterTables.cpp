@@ -456,15 +456,20 @@ void NFmiDaliWriter::AddAggregate(Block& theBlock, NFmiParamRect* theRect, Table
 
   // A multisymbol keeps the hour of the cell (Hour = 0 in a cell of a segment at 12): the night
   // variants are chosen by the sun elevation at the cell time, which the window does not move.
-  // Only within the day of the segment time, where the window of the local day of the cell time
-  // is the window of the segment day.
-  bool keepHour = false;
-  if (theCell.kind == "multisymbol" && theCell.relHour != 0 && theBlock.object != nullptr)
+  // The window of the local day of the cell time is the window of the segment day only on the
+  // same day: with another day a window of absolute hours is moved back by the days (local days
+  // of the table: UTC plus 2 hours except in the UTC mode)
+  const bool keepHourWanted = (theCell.kind == "multisymbol" && theCell.relHour != 0);
+  bool keepHour = keepHourWanted;
+  long dayShift = 0;
+  if (keepHourWanted && theBlock.object != nullptr)
   {
     const auto* param = static_cast<const NFmiPressParam*>(theBlock.object);
-    const int hour = static_cast<int>(param->itsFirstPlotTime.GetHour()) +
-                     (theBlock.localHour ? 2 : 0) + theCell.relHour;
-    keepHour = (hour >= 0 && hour <= 23);
+    const bool utcMode = !param->fStationsAreLocalTime && !theBlock.localHour;
+    const int base = static_cast<int>(param->itsFirstPlotTime.GetHour()) +
+                     (theBlock.localHour ? 2 : 0) + (utcMode ? 0 : 2);
+    auto floorDiv = [](int a) { return a >= 0 ? a / 24 : -((-a + 23) / 24); };
+    dayShift = floorDiv(base + theCell.relHour) - floorDiv(base);
   }
   std::string function;
   switch (r.itsModifier)
@@ -515,6 +520,19 @@ void NFmiDaliWriter::AddAggregate(Block& theBlock, NFmiParamRect* theRect, Table
   long first = r.itsFirstExtremRelHour;
   long last = r.itsLastExtremRelHour;
   aggregate["hours"] = hours;
+  if (keepHour && dayShift != 0 && !r.fGivenHoursAreRelative)
+  {
+    if (first - 24 * dayShift < -23)
+    {
+      keepHour = false;  // out of the Dali window limits: the hours are not moved
+      theCell.notes.push_back("the cell hour moves the window to another day: the cell hour is not kept");
+    }
+    else
+    {
+      first -= 24 * dayShift;
+      last -= 24 * dayShift;
+    }
+  }
   if (r.fGivenHoursAreRelative)
   {
     // qdpress: the hours are relative to the cell's own hour (UpdateModifierTimes)
@@ -2383,8 +2401,9 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
               Json::Value json(Json::objectValue);
               json["type"] = "name";
               json["class"] = name.cls;
-              json["dx"] = DaliJson::Number(name.dx + (n == 0 ? (locationsAreColumns ? 0 : along) : 0));
-              json["dy"] = DaliJson::Number(name.dy + (n == 0 ? (locationsAreColumns ? along : 0) : 0));
+              // the cell sits in the column of the first step (active_*): no offset of its own
+              json["dx"] = DaliJson::Number(name.dx);
+              json["dy"] = DaliJson::Number(name.dy);
               if (!name.suffix.isNull())
                 json["time_suffix"] = name.suffix;
               Json::Value only(Json::arrayValue);
