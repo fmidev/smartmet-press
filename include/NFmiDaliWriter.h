@@ -465,6 +465,7 @@ class NFmiDaliWriter
                             const NFmiMetTime& theTime) const;
   void MarkHandled(std::size_t theStart, std::size_t theEnd, const std::set<std::string>* theNames);
   Json::Value MakeProduct() const;
+  const Json::Value& SymbolSets() const;
   std::string MakeReport() const;
   std::string LineText(std::size_t theLine) const;
   std::size_t LineOf(std::size_t theOffset) const;
@@ -524,6 +525,8 @@ class NFmiDaliWriter
   Json::Value itsAreas;
   bool itsContoursRead = false;
   std::map<std::string, Json::Value> itsExtraFiles;  // customer path -> contents (areas, isobands)
+  mutable Json::Value itsSymbolSets;  // data/converter/symbolsets.json
+  mutable bool itsSymbolSetsRead = false;
   mutable DaliBlocks::Result itsBlockResult;         // the result of the last MakeProduct
 };
 

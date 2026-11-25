@@ -40,7 +40,13 @@ struct Result
 
 // Convert the views of the product in place. theProductName names the definition files
 // (superblocks/converted/<product>/<n>).
-void Convert(Json::Value& theProduct, const std::string& theProductName, Result& theResult);
+// theSymbolSets: the canonical symbol-set mappings of all products (data/converter/symbolsets.json,
+// set -> mapping). A table that differs from the canonical one of its set is not shared: it stays
+// in the cells, with a note. A set that is not listed is shared.
+void Convert(Json::Value& theProduct,
+             const std::string& theProductName,
+             Result& theResult,
+             const Json::Value& theSymbolSets = Json::Value());
 
 // ---- pieces, public for the unit test ----
 

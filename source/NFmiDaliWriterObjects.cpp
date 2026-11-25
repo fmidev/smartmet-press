@@ -1793,27 +1793,15 @@ bool NFmiDaliWriter::AddPartialView(Block& theBlock,
   {
     // a contourmap block in the group of the object (group coordinates: the partial's
     // placement is in page coordinates, the group is translated by the block origin)
-    std::string t = transform;
-    if (theBlock.x != 0 || theBlock.y != 0)
-    {
-      // shift the translation part of the matrix by the group origin
-      const auto open = t.find('(');
-      std::vector<double> c;
-      std::stringstream in(t.substr(open + 1, t.rfind(')') - open - 1));
-      std::string item;
-      while (std::getline(in, item, ','))
-        c.push_back(std::stod(item));
-      if (t.rfind("matrix", 0) == 0 && c.size() == 6)
-        t = "matrix(" + Coefficient(c[0]) + "," + Coefficient(c[1]) + "," + Coefficient(c[2]) +
-            "," + Coefficient(c[3]) + "," + Coefficient(c[4] - theBlock.x) + "," +
-            Coefficient(c[5] - theBlock.y) + ")";
-      else if (t.rfind("translate", 0) == 0 && c.size() == 2)
-      {
-        const auto sc = t.find("scale");
-        t = DaliJson::Translate(c[0] - theBlock.x, c[1] - theBlock.y) +
-            (sc == std::string::npos ? "" : " " + t.substr(sc));
-      }
-    }
+    // rebuilt from the computed values: the translation part minus the group origin
+    std::string t;
+    const double tx = p0.X() - theBlock.x;
+    const double ty = p0.Y() - theBlock.y;
+    if (std::fabs(b) < 1e-9 && std::fabs(c) < 1e-9)
+      t = DaliJson::Translate(tx, ty) + " scale(" + Coefficient(a) + "," + Coefficient(d) + ")";
+    else
+      t = "matrix(" + Coefficient(a) + "," + Coefficient(b) + "," + Coefficient(c) + "," +
+          Coefficient(d) + "," + Coefficient(tx) + "," + Coefficient(ty) + ")";
     AddContourMap(theBlock, key, theQid, at, t, xsize, ysize, theImage);
     theBlock.notes.push_back(theQid + ": live partial `" + theStem +
                              "` drawn from data by a contourmap block" + timeNote);

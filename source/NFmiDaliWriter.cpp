@@ -1143,8 +1143,21 @@ Json::Value NFmiDaliWriter::MakeProduct() const
 
   // Blocks and superblocks (weathermap, superblock), the files they need
   itsBlockResult = DaliBlocks::Result();
-  DaliBlocks::Convert(product, itsProductName, itsBlockResult);
+  DaliBlocks::Convert(product, itsProductName, itsBlockResult, SymbolSets());
   return product;
+}
+
+const Json::Value& NFmiDaliWriter::SymbolSets() const
+{
+  if (!itsSymbolSetsRead)
+  {
+    itsSymbolSetsRead = true;
+    std::error_code ec;
+    const std::string file = itsDataDir + "/symbolsets.json";
+    if (std::filesystem::exists(file, ec))
+      itsSymbolSets = DaliJson::ReadFile(file);
+  }
+  return itsSymbolSets;
 }
 
 std::string NFmiDaliWriter::ConditionsReport() const
@@ -1228,6 +1241,8 @@ std::string NFmiDaliWriter::MakeReport() const
     out << "- Page: unknown\n";
   out << "- Language: " << itsLanguage << "\n";
   out << "- Top level objects: " << objectBlocks << " (each a `group` with its translate)\n";
+  for (const auto& note : itsBlockResult.notes)
+    out << "- Note: " << note << "\n";
   out << "- Weathermap blocks: " << itsBlockResult.weathermaps << ", superblock instances: "
       << itsBlockResult.superblocks << " of " << itsBlockResult.definitions
       << " definitions; layers in the product " << itsBlockResult.layersBefore << " -> "

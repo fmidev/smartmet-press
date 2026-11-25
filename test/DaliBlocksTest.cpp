@@ -156,3 +156,47 @@ BOOST_AUTO_TEST_CASE(groups_with_contours_are_not_superblocks)
   DaliBlocks::Convert(product, "prod", result);
   BOOST_CHECK_EQUAL(result.superblocks, 0u);
 }
+
+BOOST_AUTO_TEST_CASE(symbol_set_conflict_stays_inline)
+{
+  auto make = [] {
+    return parse(R"({"views":[{"qid":"page","layers":[
+    {"layer_type":"group","qid":"seg","x":5,"y":6,"layers":[)" +
+                 pointgrid("seg_pg1", 12, 0) + "]}]}]}");
+  };
+  // another table for the set in the canonical file
+  Json::Value sets = parse(R"({"set/dir":{"parameter":"WeatherSymbol3","values":{"1":"other"}}})");
+  Json::Value product = make();
+  DaliBlocks::Result result;
+  DaliBlocks::Convert(product, "prod", result, sets);
+  BOOST_CHECK(result.files.empty());
+  BOOST_CHECK(product["views"][0]["layers"][0]["items"][0]["symbols"].isArray());
+  BOOST_CHECK_EQUAL(result.notes.size(), 1u);
+
+  // the same table: shared
+  DaliBlocks::Result shared;
+  Json::Value product2 = make();
+  DaliBlocks::Convert(product2, "prod", shared);
+  BOOST_CHECK(shared.files.count("symbols/set/dir/mapping.json"));
+  sets = Json::Value(Json::objectValue);
+  sets["set/dir"] = shared.files["symbols/set/dir/mapping.json"];
+  sets["set/dir"]["scale"] = 0.3;
+  Json::Value product3 = make();
+  DaliBlocks::Result again;
+  DaliBlocks::Convert(product3, "prod", again, sets);
+  BOOST_REQUIRE(again.files.count("symbols/set/dir/mapping.json"));
+  BOOST_CHECK_EQUAL(again.files["symbols/set/dir/mapping.json"]["scale"].asDouble(), 0.3);
+}
+
+BOOST_AUTO_TEST_CASE(pointgrids_apart_stay)
+{
+  // a layer between the pointgrids would change the drawing order
+  Json::Value product = parse(R"({"views":[{"qid":"page","layers":[
+    {"layer_type":"group","qid":"seg","x":5,"y":6,"layers":[)" +
+                              pointgrid("seg_pg1", 12, 0) +
+                              R"(,{"qid":"seg_t","layer_type":"timetext"},)" +
+                              pointgrid("seg_pg2", 15, 0) + "]}]}]}");
+  DaliBlocks::Result result;
+  DaliBlocks::Convert(product, "prod", result);
+  BOOST_CHECK_EQUAL(result.weathermaps, 0u);
+}

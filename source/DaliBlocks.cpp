@@ -68,6 +68,8 @@ Json::Value Rounded(double theValue)
 
 // The cell `symbols` array as a set name when every entry is {value, symbol} with symbols of one
 // directory. Writes (or checks) the mapping file.
+Json::Value gSymbolSets;  // the canonical mappings of the conversion in progress
+
 bool SymbolSet(Json::Value& theCell, Json::Value& theSymbols, DaliBlocks::Result& theResult)
 {
   if (!theSymbols.isArray() || theSymbols.size() < 10 || !theCell.isMember("parameter"))
@@ -97,10 +99,36 @@ bool SymbolSet(Json::Value& theCell, Json::Value& theSymbols, DaliBlocks::Result
   mapping["parameter"] = theCell["parameter"];
   mapping["values"] = values;
   const std::string file = "symbols/" + dir + "/mapping.json";
-  const auto it = theResult.files.find(file);
-  if (it != theResult.files.end() && !(it->second == mapping))
-    return false;  // another table for the same directory: keep the table in the cell
-  theResult.files[file] = mapping;
+  // the same set converted by another product with another table: not shared
+  // the table must equal the canonical one (the canonical scale is a default for the items)
+  Json::Value canonical;
+  if (gSymbolSets.isObject() && gSymbolSets.isMember(dir))
+  {
+    canonical = gSymbolSets[dir];
+    canonical.removeMember("scale");
+  }
+  if (!canonical.isNull() && !(canonical == mapping))
+  {
+    theResult.notes.push_back("symbol set `" + dir +
+                              "` has another table in other products (data/converter/"
+                              "symbolsets.json): the symbols stay in the cells");
+    return false;
+  }
+  // the default scale of the items without one: the canonical, else this cell's
+  Json::Value written = mapping;
+  if (!canonical.isNull() && gSymbolSets[dir].isMember("scale"))
+    written["scale"] = gSymbolSets[dir]["scale"];
+  else if (theCell.isMember("scale") && theCell["scale"].isNumeric())
+    written["scale"] = theCell["scale"];
+  const auto old = theResult.files.find(file);
+  if (old != theResult.files.end())
+  {
+    Json::Value a = old->second;
+    a.removeMember("scale");
+    if (!(a == mapping))
+      return false;
+  }
+  theResult.files[file] = written;
   theSymbols = Json::Value(dir);
   return true;
 }
@@ -268,6 +296,12 @@ void ConvertWeatherMaps(Json::Value& theLayers, DaliBlocks::Result& theResult)
       }
     if (grids.empty())
       continue;
+    // a layer between the pointgrids would change its drawing order: the pointgrids stay
+    bool contiguous = true;
+    for (std::size_t i = 1; i < index.size(); i++)
+      contiguous = contiguous && index[i] == index[i - 1] + 1;
+    if (!contiguous)
+      continue;
 
     const std::string qid = layer.get("qid", "").asString();
     // a group of nothing but an optional artwork and the pointgrids is the map itself
@@ -317,7 +351,18 @@ void ConvertWeatherMaps(Json::Value& theLayers, DaliBlocks::Result& theResult)
     }
     else
     {
-      if (!MakeWeatherMap(grids, qid.empty() ? std::string() : qid + "_map", theResult, map))
+      // the name of the map: a free one among the children
+      std::string name = qid.empty() ? std::string() : qid + "_map";
+      for (int n = 2; !name.empty(); n++)
+      {
+        bool used = false;
+        for (const auto& child : children)
+          used = used || child.get("qid", "").asString() == name;
+        if (!used)
+          break;
+        name = qid + "_map" + std::to_string(n);
+      }
+      if (!MakeWeatherMap(grids, name, theResult, map))
         continue;
       Json::Value converted(Json::arrayValue);
       bool placed = false;
@@ -401,6 +446,15 @@ bool Unify(const std::vector<const Json::Value*>& theValues,
   if (AllEqual(theValues))
   {
     theTemplate = *theValues[0];
+    // a text that the substitution would read: escape it ("$$"), or give up if it cannot be
+    if (theTemplate.isString())
+    {
+      const std::string text = theTemplate.asString();
+      if (!text.empty() && text[0] == '$')
+        theTemplate = Json::Value("$" + text);
+      else if (text.find("${") != std::string::npos)
+        return false;
+    }
     return true;
   }
 
@@ -635,8 +689,12 @@ void ConvertSuperBlocks(Json::Value& theLayers,
 }
 }  // namespace
 
-void Convert(Json::Value& theProduct, const std::string& theProductName, Result& theResult)
+void Convert(Json::Value& theProduct,
+             const std::string& theProductName,
+             Result& theResult,
+             const Json::Value& theSymbolSets)
 {
+  gSymbolSets = theSymbolSets;
   if (!theProduct.isMember("views") || !theProduct["views"].isArray())
     return;
   for (auto& view : theProduct["views"])
