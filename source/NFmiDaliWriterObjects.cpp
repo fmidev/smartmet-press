@@ -981,8 +981,13 @@ void NFmiDaliWriter::AddText(Block& theBlock,
     // Paragraph and area texts are hyphenated as qdpress does (Paragraph of the start EPS): its
     // own rules for the hyphenation points, the Tolerance of the start EPS and the Indent of the
     // text, both in the units of the page as the line step is
+    //
+    // The unicode layout measures with pango, unhinted and unrounded as the PostScript
+    // stringwidth is; the classic layout measures with hinted toy font widths that break lines
+    // differently at small sizes (about half of the lines of the paragraphs of the products)
     if (paragraph)
     {
+      layer["layout"] = "unicode";
       layer["hyphenate"] = "qdpress";
       layer["tolerance"] = DaliJson::Number(itsTolerance);
       if (theText->itsIndent != 0)
