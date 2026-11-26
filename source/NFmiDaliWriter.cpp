@@ -15,6 +15,7 @@
 #include "NFmiPressImage.h"
 #include "NFmiPressParam.h"
 #include "NFmiPressProduct.h"
+#include "NFmiPressSameSymbols.h"
 #include "NFmiPressScaling.h"
 #include "NFmiSettings.h"
 #include "NFmiStationPoint.h"
@@ -556,6 +557,17 @@ double NFmiDaliWriter::ParagraphTolerance()
                          DaliJson::FormatNumber(itsTolerance));
   }
   return itsTolerance;
+}
+
+DaliDrawPhase DaliDrawPhaseOf(const std::string& theKind, bool theWriteLast)
+{
+  if (theKind == "background" || theKind == "map")
+    return kDaliPhaseBackground;
+  if (theKind == "segment")
+    return kDaliPhaseSegments;
+  if (theKind == "fixedsymbollocations")
+    return theWriteLast ? kDaliPhaseSymbolsAfter : kDaliPhaseSymbolsBefore;
+  return theWriteLast ? kDaliPhaseObjectsLast : kDaliPhaseObjects;
 }
 
 void NFmiDaliWriter::MakePage()
@@ -1105,10 +1117,37 @@ Json::Value NFmiDaliWriter::MakeProduct() const
     ++pages;
   };
 
+  // qdpress writes the product level objects, the fixed symbols and the segments in the order of
+  // NFmiPressProduct::WritePS, not in the order of the definition (stable within a phase)
+  std::vector<const Block*> ordered;
   for (const auto& block : itsBlocks)
+    if (!block.kind.empty())
+      ordered.push_back(&block);
+  auto phaseOf = [](const Block* theBlock)
   {
-    if (block.kind.empty())
-      continue;
+    bool writeLast = false;
+    if (theBlock->object != nullptr)
+    {
+      if (theBlock->kind == "fixedsymbollocations")
+      {
+        auto* symbols = static_cast<NFmiPressSameSymbols*>(const_cast<void*>(theBlock->object));
+        writeLast = symbols->GetPsSymbol()->IsToWriteLast();
+      }
+      else if (theBlock->kind != "segment" && theBlock->kind != "map")
+      {
+        auto* object = static_cast<NFmiPressScaling*>(const_cast<void*>(theBlock->object));
+        writeLast = object->IsToWriteLast();
+      }
+    }
+    return DaliDrawPhaseOf(theBlock->kind, writeLast);
+  };
+  std::stable_sort(ordered.begin(),
+                   ordered.end(),
+                   [&](const Block* a, const Block* b) { return phaseOf(a) < phaseOf(b); });
+
+  for (const Block* blockPtr : ordered)
+  {
+    const Block& block = *blockPtr;
     if (block.views.empty())
     {
       layers.append(makeGroup(block, block.qid, block.layers));

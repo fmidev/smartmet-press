@@ -228,3 +228,17 @@ BOOST_AUTO_TEST_CASE(chart_table)
     }
   }
 }
+
+// qdpress write order: objects, fixed symbols before segments, segments, fixed symbols after,
+// objects written last; backgrounds first
+BOOST_AUTO_TEST_CASE(draw_order_phases)
+{
+  BOOST_CHECK(DaliDrawPhaseOf("background", false) < DaliDrawPhaseOf("subimage", false));
+  BOOST_CHECK(DaliDrawPhaseOf("subimage", false) < DaliDrawPhaseOf("fixedsymbollocations", false));
+  BOOST_CHECK(DaliDrawPhaseOf("fixedsymbollocations", false) < DaliDrawPhaseOf("segment", false));
+  BOOST_CHECK(DaliDrawPhaseOf("segment", false) < DaliDrawPhaseOf("fixedsymbollocations", true));
+  BOOST_CHECK(DaliDrawPhaseOf("fixedsymbollocations", true) < DaliDrawPhaseOf("text", true));
+  BOOST_CHECK(DaliDrawPhaseOf("segment", false) < DaliDrawPhaseOf("text", true));
+  BOOST_CHECK(DaliDrawPhaseOf("text", false) < DaliDrawPhaseOf("segment", false));
+  BOOST_CHECK_EQUAL(DaliDrawPhaseOf("fixedsymbol", true), DaliDrawPhaseOf("timetext", true));
+}

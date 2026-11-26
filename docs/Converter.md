@@ -417,6 +417,12 @@ The transform is the one the EPS gets: view pixel `(px, py)` → EPS point `(px,
 the image scaling (and rotation) → page (a `matrix(...)` when rotated). The clip rectangle of the
 image (page coordinates, not scaled) is a `clipPath` in `defs.layers` used by the view, outside
 the transform. The conditions of the object are on the view (the first) and on nested groups.
+The layers are in qdpress's write order (`NFmiPressProduct::WritePS`), not the order of the
+definition: backgrounds, the product level objects (`#SubImage`, images, texts, ...) not written
+last, the fixed symbol locations before the segments, the segments, the fixed symbol locations
+after them, the objects written last (`MakeAsLast`, `MakeElementsAfterSegments`); the order of
+the definition holds within each step. A `#SubImage` after a `#Segment` is a product level
+object (a segment does not take it), so a local map lies under the segments before it.
 The page view is split at every partial view so that the drawing order stays: `page`, the
 partial, `page_2`, ... (a group split by a view continues as `<qid>_part_2`). Partials without
 a view stay `image` layers of `converted/partials/<name>`.

@@ -44,6 +44,22 @@ struct FmiGenericColor;
  */
 // ----------------------------------------------------------------------
 
+// The place of a top level block in qdpress's write order (NFmiPressProduct::WritePS): the
+// background pass (background, map), the product level objects (subimages, images, texts, ...)
+// not written last, the fixed symbol locations "before segments", the segments, the fixed symbol
+// locations after them, and the objects written last (#MakeAsLast, after #MakeElementsAfterSegments).
+// A segment does not take #SubImage, so a subimage after a segment is a product level object.
+enum DaliDrawPhase
+{
+  kDaliPhaseBackground = 0,
+  kDaliPhaseObjects,
+  kDaliPhaseSymbolsBefore,
+  kDaliPhaseSegments,
+  kDaliPhaseSymbolsAfter,
+  kDaliPhaseObjectsLast
+};
+DaliDrawPhase DaliDrawPhaseOf(const std::string& theKind, bool theWriteLast);
+
 class DaliPageTransform
 {
  public:
