@@ -491,10 +491,13 @@ void NFmiDaliWriter::AddAggregate(Block& theBlock, NFmiParamRect* theRect, Table
       theCell.handled.insert("dSum");
       break;
     case kWeightedMean:
-      theCell.notes.push_back(
-          "WeightedMean is not supported by the Dali aggregate (momentary "
-          "value used)");
-      return;
+      // qdpress resets the start/centre/end weights to 1 for every modifier (NFmiParamRect
+      // "aina 1"), so InterpolatedTimePeriodFloatValue reduces to newbase TimePeriodValue with
+      // equal factors: the plain mean of the time steps from the one nearest the start to the
+      // end, missing values skipped
+      function = "mean";
+      theCell.handled.insert("dWeightedMean");
+      break;
     default:
       break;
   }
@@ -554,7 +557,7 @@ void NFmiDaliWriter::AddAggregate(Block& theBlock, NFmiParamRect* theRect, Table
     aggregate["years"] = years;
     theCell.handled.insert("dYearPeriod");
   }
-  if (r.fAllowMissing)
+  if (r.fAllowMissing || r.itsModifier == kWeightedMean)  // the weighted mean skips missing steps
   {
     aggregate["allow_missing"] = true;
     theCell.handled.insert("dAllowMissing");
