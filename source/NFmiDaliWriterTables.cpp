@@ -46,6 +46,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <set>
 #include <sstream>
 
 namespace
@@ -444,6 +445,60 @@ std::string NFmiDaliWriter::SymbolName(const std::string& theSet,
   return name;
 }
 
+namespace
+{
+// ----------------------------------------------------------------------
+/*!
+ * qdpress NFmiParamRect::ReadCurrentValue: with a modifier the period is the window length, and a
+ * mean of these grid parameters goes through InterpolatedTimePeriodFloatValue (newbase
+ * TimePeriodValue), which skips missing time steps; other parameters use NFmiDataModifierAvg,
+ * missing as soon as one step is missing (unless AllowMissing). E.g. a PrecipitationForm missing in
+ * the dry hours of the window still gives the form of the wet ones. Applied to a cell part once its
+ * parameter(s) and aggregate are known: a multisymbol gets one aggregate per parameter.
+ */
+// ----------------------------------------------------------------------
+
+void PeriodValueAggregates(Json::Value& thePart)
+{
+  static const std::set<std::string> periodValueParams = {"PrecipitationForm",
+                                                          "Precipitation1h",
+                                                          "TotalWindMS",
+                                                          "MiddleAndLowCloudCover",
+                                                          "WeatherSymbol1",
+                                                          "WeatherAndCloudiness"};
+  const Json::Value aggregate = thePart.get("aggregate", Json::Value());
+  if (!aggregate.isObject() || aggregate.get("function", "").asString() != "mean" ||
+      aggregate.isMember("allow_missing"))
+    return;
+  const Json::Value params = thePart.get("parameters", Json::Value());
+  const Json::Value param = thePart.get("parameter", Json::Value());
+  if (params.isArray())
+  {
+    bool any = false;
+    Json::Value perParam(Json::arrayValue);
+    for (const auto& p : params)
+    {
+      Json::Value a = aggregate;
+      if (p.isString() && periodValueParams.count(p.asString()) > 0)
+      {
+        a["allow_missing"] = true;
+        any = true;
+      }
+      perParam.append(a);
+    }
+    if (any)
+      thePart["aggregate"] = perParam;
+  }
+  else if (param.isString() && periodValueParams.count(param.asString()) > 0)
+  {
+    Json::Value a = aggregate;
+    a["allow_missing"] = true;
+    thePart["aggregate"] = a;
+  }
+}
+
+}  // namespace
+
 // ----------------------------------------------------------------------
 /*!
  * Common parts of a cell: parameter, aggregate, colour classes
@@ -575,7 +630,10 @@ void NFmiDaliWriter::AddAggregate(Block& theBlock, NFmiParamRect* theRect, Table
         "reach the time yet; Dali backup_day always does");
   }
   for (auto& part : theCell.parts)
+  {
     part.json["aggregate"] = aggregate;
+    PeriodValueAggregates(part.json);
+  }
   // The window is on the local day of the segment time (CalculatePeriodTime); an own Hour of
   // the cell only moves relative hours, which are folded into them above
   if (!keepHour)
@@ -1546,6 +1604,7 @@ void NFmiDaliWriter::PlaceCell(Block& theBlock,
         for (auto& part : cell.parts)
         {
           part.json["parameters"] = rules["parameters"];
+          PeriodValueAggregates(part.json);
           if (rules.isMember("table"))
             part.json["table"] = rules["table"];
           else
