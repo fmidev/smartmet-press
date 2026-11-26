@@ -304,6 +304,52 @@ void NFmiDaliWriter::EmitPointgrids(Block& theBlock,
   }
   bool thinKeyMissing = false;
 
+  // isoline_label (EquidistanceAndAdjusting) samples the data around the page point: the layer
+  // needs the projection of the segment map (#Map), a view whose pixels are the page points of
+  // the segment group (NFmiParamRect::JustifyConturPlace: GeoArea()->ToLatLon of the point
+  // with its y switched in the area)
+  bool isolines = false;
+  for (std::size_t i = 0; i < theCells.size(); i++)
+    isolines = isolines || (theMade[i] && !theCells[i].isolineLabel.isNull());
+  Json::Value mapProjection;
+  if (isolines)
+  {
+    NFmiArea* area = param.GetGeoArea();
+    if (area == nullptr || !itsPage.IsValid())
+      theBlock.notes.push_back(
+          "EquidistanceAndAdjusting without a map (#Map): qdpress draws nothing there, the "
+          "isoline_label needs the map projection and is not converted");
+    else
+    {
+      const auto w = static_cast<Json::Int>(std::ceil(DaliJson::Round(itsPage.Width())));
+      const auto h = static_cast<Json::Int>(std::ceil(DaliJson::Round(itsPage.Height())));
+      // The pixel (px, py) of the group is the Dali page point (px + gx, py + gy), the PostScript
+      // point (x1 + X, y2 - Y), and the map point with the y switched
+      auto world = [&](double theX, double theY)
+      {
+        const double xu = theX + gx - itsPage.X(0);
+        const double yu = itsPage.Y(0) - (theY + gy);
+        return area->XYToWorldXY(NFmiPoint(xu, area->Bottom() - (yu - area->Top())));
+      };
+      const NFmiPoint a = world(0, 0);
+      const NFmiPoint b = world(w, h);
+      Json::Value projection(Json::objectValue);
+      projection["crs"] = area->ProjStr();
+      projection["bboxcrs"] = area->ProjStr();
+      projection["x1"] = DaliJson::Number(DaliJson::Round(std::min(a.X(), b.X()), 2));
+      projection["y1"] = DaliJson::Number(DaliJson::Round(std::min(a.Y(), b.Y()), 2));
+      projection["x2"] = DaliJson::Number(DaliJson::Round(std::max(a.X(), b.X()), 2));
+      projection["y2"] = DaliJson::Number(DaliJson::Round(std::max(a.Y(), b.Y()), 2));
+      projection["xsize"] = w;
+      projection["ysize"] = h;
+      mapProjection = projection;
+      if (verticalLongitude != kFloatMissing)
+        theBlock.notes.push_back(
+            "isoline_label together with VerticalLongitude: the layer projection is the segment "
+            "map, the north of rotating symbols follows it");
+    }
+  }
+
   for (const auto& step : theSteps)
   {
     // images and sun times are drawn once per station and step (no own hour)
@@ -369,6 +415,13 @@ void NFmiDaliWriter::EmitPointgrids(Block& theBlock,
             json["rotate"]["north"] = "true";
           json["dx"] = DaliJson::Number(part.dx);
           json["dy"] = DaliJson::Number(part.dy);
+          if (!cell.isolineLabel.isNull())
+          {
+            const auto type = json.get("type", "").asString();
+            if (!mapProjection.isNull() &&
+                (type == "number" || type == "text" || type == "symbol"))
+              json["isoline_label"] = cell.isolineLabel;
+          }
           if (rows.size() < theStations.size())
             json["active_rows"] = rows;
           cellsJson.append(json);
@@ -394,7 +447,9 @@ void NFmiDaliWriter::EmitPointgrids(Block& theBlock,
       layer["qid"] = theBlock.qid + "_pointgrid_" + std::to_string(++count);
       layer["layer_type"] = "pointgrid";
       layer["producer"] = theProducer;
-      if (verticalLongitude != kFloatMissing && itsPage.IsValid())
+      if (!mapProjection.isNull())
+        layer["projection"] = mapProjection;
+      else if (verticalLongitude != kFloatMissing && itsPage.IsValid())
       {
         // The places are page points; the projection only gives the north of the map
         const auto w = static_cast<Json::Int>(std::ceil(DaliJson::Round(itsPage.Width())));

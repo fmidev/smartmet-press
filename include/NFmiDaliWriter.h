@@ -279,6 +279,8 @@ class NFmiDaliWriter
     double verticalLongitude = kFloatMissing;
     std::set<std::string> handled;  // enum names of the converted keywords
     std::vector<std::string> notes;
+    // EquidistanceMarking/EquidistanceAndAdjusting: the isoline_label of a pointgrid (else null)
+    Json::Value isolineLabel;
 
     // time cells: the format and class
     std::string timeFormat;

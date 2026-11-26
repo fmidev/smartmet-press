@@ -718,8 +718,37 @@ bool NFmiDaliWriter::MakeCell(Block& theBlock,
     theCell.notes.push_back("Interval2Number is not supported");
   if (r.fRandomModifying)
     theCell.notes.push_back("Random modification is dropped (M3 decision)");
-  if (r.itsEquiDistance > 0)
-    theCell.notes.push_back("EquiDistance marking is not supported");
+  // NFmiParamRect::JustifyConturPlace: the pointgrid key isoline_label (number, letter and symbol
+  // cells); the radius and the step are page units = layer pixels, like the other offsets
+  if (r.itsEquiDistance > 0 && (r.IsEquiDistanceAndCorrMode() || r.IsEquiDistanceMode()))
+  {
+    const bool adjust = r.IsEquiDistanceAndCorrMode();
+    if (dynamic_cast<NFmiNumberParamRect*>(theRect) != nullptr ||
+        dynamic_cast<NFmiLetterParamRect*>(theRect) != nullptr ||
+        dynamic_cast<NFmiSymbolParamRect*>(theRect) != nullptr)
+    {
+      Json::Value label(Json::objectValue);
+      label["step"] = DaliJson::Number(r.itsEquiDistance);
+      if (adjust)
+      {
+        label["mode"] = "adjust";
+        label["radius"] = DaliJson::Number(r.itsEquiRadius);
+      }
+      else
+      {
+        label["mode"] = "snap";
+        label["tolerance"] = DaliJson::Number(r.itsEquiDistanceHalfInterval);
+      }
+      theCell.isolineLabel = label;
+      theCell.handled.insert({"dEquiDistanceMarking", "dEquiDistanceJust"});
+      if (adjust && r.IsEquiDistanceMode())
+        theCell.notes.push_back(
+            "EquidistanceMarking together with EquidistanceAndAdjusting: only the adjusting is "
+            "converted");
+    }
+    else
+      theCell.notes.push_back("Equidistance marking is not supported in this cell type");
+  }
   if (r.fIsProbability)
     theCell.notes.push_back("Probability is not supported");
   if (r.itsValueOption != kNoneValueOption)
@@ -2273,6 +2302,13 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
         theBlock.notes.push_back(cells[i].qid +
                                  " (rotatingsymbol): VerticalLongitude (map north correction) "
                                  "is not supported in a table");
+
+  if (!pointgrid)
+    for (const auto& cell : cells)
+      if (!cell.isolineLabel.isNull())
+        theBlock.notes.push_back(
+            "EquidistanceMarking/EquidistanceAndAdjusting is only converted for map placed "
+            "stations (pointgrid)");
 
   if (!pointgrid && param.IsDistanceCheck())
     theBlock.notes.push_back("DistanceCheck is only converted for map placed stations (pointgrid)");

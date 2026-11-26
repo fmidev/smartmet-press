@@ -288,7 +288,12 @@ The converter writes the blocks of docs/press-layers.md of smartmet-plugin-wms (
   segment (the rect of order 1, the only one that checks) when it is a number, letter or symbol,
   and the box is the page distance unchanged; the locations keep the qdpress station order. A
   layer without that cell (another cell hour) is not thinned, with a note; in a table the
-  `DistanceCheck` is not converted. Not converted: `UseGridAsStationPointsCropping` thinning.
+  `DistanceCheck` is not converted.
+  `EquidistanceAndAdjusting step radius` of a number, letter or symbol cell becomes the cell key
+  `isoline_label: {step, mode: "adjust", radius}` and `EquidistanceMarking step half` becomes
+  `{step, mode: "snap", tolerance: half}` (the radius is in page units = layer pixels); in a table
+  they are not converted. Dali searches the crossing in all four directions, qdpress only moves the
+  label for up and right (a qdpress bug). Not converted: `UseGridAsStationPointsCropping` thinning.
 - **Area operations → `extreme` layers**: a segment with `AreaMaximum`/`AreaMinimum` cells over
   point data. qdpress computes every area operation cell over all stations and draws it at its
   own place; each drawn cell is one `extreme` layer (`<segment>_extreme_<n>`) at the cell
