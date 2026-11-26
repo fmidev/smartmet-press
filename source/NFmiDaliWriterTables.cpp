@@ -60,6 +60,10 @@ std::string Str(const NFmiString& theString)
 
 std::string ParamName(unsigned long theParam)
 {
+  // User decision 2026-11-26: always HourlyMaximumGust (467) instead of HourlyMaximumWindSpeed
+  // (466), which the data does not have
+  if (theParam == kFmiHourlyMaximumWindSpeed)
+    theParam = kFmiHourlyMaximumGust;
   static NFmiEnumConverter converter;
   std::string name = converter.ToString(theParam);
   if (name.empty())
@@ -759,6 +763,12 @@ bool NFmiDaliWriter::MakeCell(Block& theBlock,
     }
     for (auto id : idents)
     {
+      if (id == kFmiHourlyMaximumWindSpeed)
+      {
+        theCell.notes.push_back(
+            "parameter HourlyMaximumWindSpeed (466) is converted as HourlyMaximumGust (467)");
+        id = kFmiHourlyMaximumGust;
+      }
       // Dali computes SolarElevation as qdpress does when the data lacks it
       if (id == kFmiSolarElevation)
         continue;
