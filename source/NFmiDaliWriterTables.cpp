@@ -710,9 +710,6 @@ bool NFmiDaliWriter::MakeCell(Block& theBlock,
   }
   if (r.fUseFromStorage || r.fUseFromStorageInFrontOf || r.fUseFromStorageConditionally)
     theCell.notes.push_back("UseFromStorage is not supported");
-  if (r.itsValueFactor != 1.)
-    theCell.notes.push_back("ValueFactor " + DaliJson::FormatNumber(r.itsValueFactor) +
-                            " is not supported");
   if (r.itsRoundingNumber != kLongMissing)
     theCell.notes.push_back("Rounding is not supported");
   if (r.itsValueIntervalMin != kFloatMissing)
@@ -843,6 +840,22 @@ bool NFmiDaliWriter::MakeCell(Block& theBlock,
         years.append(year);
         part.json["aggregate"]["years"] = years;
       }
+    }
+  }
+  // ValueFactor: qdpress multiplies the value after reading it (NFmiParamRect::ReadCurrentValue)
+  if (r.itsValueFactor != 1.)
+  {
+    theCell.handled.insert("dValueFactor");
+    for (auto& part : theCell.parts)
+    {
+      const std::string type = part.json.get("type", "").asString();
+      if (type != "number" && type != "text" && type != "symbol" && type != "multisymbol")
+        continue;
+      const double factor = DaliJson::Round(r.itsValueFactor, 6);
+      if (factor == std::trunc(factor) && std::fabs(factor) < 1e15)
+        part.json["factor"] = Json::Value(static_cast<Json::Int64>(factor));
+      else
+        part.json["factor"] = Json::Value(factor);
     }
   }
   if (theCell.kind == "number" || theCell.kind == "text")
