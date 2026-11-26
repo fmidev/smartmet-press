@@ -366,7 +366,7 @@ void NFmiDaliWriter::MarkHandled(std::size_t theStart,
 
 void NFmiDaliWriter::DayAndHour(const NFmiMetTime& theTime, int& theDay, int& theHour) const
 {
-  // The product day of Dali is the local date of the run time in press.tz (Europe/Helsinki)
+  // The product day of Dali is the local date of the run time in press.tz (the qdpress host zone)
   const NFmiMetTime now(1);
   theDay = DaliDayOffset(theTime.GetYear(),
                          theTime.GetMonth(),
@@ -376,7 +376,7 @@ void NFmiDaliWriter::DayAndHour(const NFmiMetTime& theTime, int& theDay, int& th
                          now.GetDay(),
                          now.GetHour(),
                          now.GetMin(),
-                         "Europe/Helsinki") -
+                         HostZone()) -
            static_cast<int>(itsProduct.itsEnvironment.GetDayAdvance());
   theHour = theTime.GetHour();
 }
@@ -1320,7 +1320,7 @@ void NFmiDaliWriter::AddText(Block& theBlock,
         const int hour = hour0.value_or(firstTime->hour);
         layer["day"] = day;
         layer["hour"] = hour;
-        layer["hour_tz"] = (theBlock.localHour ? "Europe/Helsinki" : "UTC");
+        layer["hour_tz"] = (theBlock.localHour ? HostZone() : std::string("UTC"));
         if (hasSecond)
         {
           Json::Value second(Json::objectValue);

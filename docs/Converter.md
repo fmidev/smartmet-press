@@ -71,7 +71,7 @@ The converter writes the blocks of docs/press-layers.md of smartmet-plugin-wms (
   (`<incpath>/startEps*.ps`) is used. Page coordinates: `X = x - bx1`, `Y = by2 - y`.
   `projection` is `{crs: "data", xsize, ysize}` with the page size rounded up (see Product for products
   without gridded data).
-- **`press` block.** `compat: "qdpress"`, `tz: "Europe/Helsinki"`, `decimal_separator: ","`,
+- **`press` block.** `compat: "qdpress"`, `tz`: the qdpress host zone (`press::tz` in the qdpress configuration, else `TZ`, else the system zone; production hosts run in local time, not necessarily Helsinki), `decimal_separator: ","`,
   `zero_sign: true`, `page`.
 - **Product.** `language` (from `Language`), `producer` (from the first gridded `Data`, else the
   first `Data`), `title`. Without gridded data the projection is a fixed `EPSG:3067` box of the

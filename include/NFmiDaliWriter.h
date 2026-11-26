@@ -428,6 +428,9 @@ class NFmiDaliWriter
                 double theWidth,
                 double theHeight);
   const Json::Value& Charts();
+  // The time zone of the qdpress host (product day, local hours): press::tz, else TZ, else the
+  // system zone (/etc/localtime), else UTC
+  std::string HostZone() const;
   const Json::Value& Symbols();
   bool MakeNumberCell(Block& theBlock, NFmiParamRect* theRect, TableCell& theCell);
   bool MakeLetterCell(Block& theBlock, NFmiParamRect* theRect, TableCell& theCell);

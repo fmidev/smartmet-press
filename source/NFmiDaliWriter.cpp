@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -989,7 +990,7 @@ Json::Value NFmiDaliWriter::MakeProduct() const
 
   Json::Value press(Json::objectValue);
   press["compat"] = "qdpress";
-  press["tz"] = "Europe/Helsinki";
+  press["tz"] = HostZone();
   press["decimal_separator"] = ",";
   press["zero_sign"] = true;
   // the customer settings: switches and $ variables (settings.json from season_status.txt)
@@ -1586,3 +1587,32 @@ void NFmiDaliWriter::Write(const std::string& theOutDir)
 }
 
 // ======================================================================
+
+// ----------------------------------------------------------------------
+/*!
+ * The time zone of the qdpress host. qdpress counts the product days from the local date of the
+ * host it runs on, and production hosts run in their local time (not necessarily Helsinki):
+ * press::tz in the qdpress configuration, else the TZ environment variable, else the system zone
+ * (/etc/localtime), else UTC.
+ */
+// ----------------------------------------------------------------------
+
+std::string NFmiDaliWriter::HostZone() const
+{
+  std::string zone = NFmiSettings::Optional<std::string>("press::tz", "");
+  if (zone.empty())
+  {
+    const char* tz = std::getenv("TZ");
+    if (tz != nullptr && *tz != '\0')
+      zone = (*tz == ':' ? tz + 1 : tz);
+  }
+  if (zone.empty())
+  {
+    std::error_code ec;
+    const auto target = std::filesystem::read_symlink("/etc/localtime", ec).string();
+    const auto pos = target.find("zoneinfo/");
+    if (!ec && pos != std::string::npos)
+      zone = target.substr(pos + 9);
+  }
+  return zone.empty() ? std::string("UTC") : zone;
+}
