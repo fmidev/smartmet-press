@@ -283,6 +283,27 @@ void NFmiDaliWriter::EmitPointgrids(Block& theBlock,
         verticalLongitude = theCells[i].verticalLongitude;
     }
 
+  // DistanceCheck (NFmiPressParam::CheckAndSetDistance): only the first rect of the group (order 1)
+  // makes the check, with its rounded value as the key. Dali: layer key thin, the key cell is that
+  // rect's first part in the layer that has it.
+  bool thinning = false;
+  std::string thinNote;
+  if (param.IsDistanceCheck())
+  {
+    const auto& dist = param.itsCheckDistance;
+    if (!(dist.X() > 0 && dist.Y() > 0))
+      thinNote = "DistanceCheck with a zero side never drops a point: not converted";
+    else if (theCells.empty() || !theMade[0] ||
+             (theCells[0].kind != "number" && theCells[0].kind != "text" &&
+              theCells[0].kind != "symbol"))
+      thinNote =
+          "DistanceCheck: the first cell of the segment is not a number, letter or symbol: not "
+          "converted";
+    else
+      thinning = true;
+  }
+  bool thinKeyMissing = false;
+
   for (const auto& step : theSteps)
   {
     // images and sun times are drawn once per station and step (no own hour)
@@ -310,6 +331,7 @@ void NFmiDaliWriter::EmitPointgrids(Block& theBlock,
     for (int relHour : theRelHours)
     {
       Json::Value cellsJson(Json::arrayValue);
+      int thinKey = -1;
       for (std::size_t i = 0; i < theCells.size(); i++)
       {
         if (!theMade[i])
@@ -320,6 +342,8 @@ void NFmiDaliWriter::EmitPointgrids(Block& theBlock,
         NFmiParamRect* rect = group.itsParamRects[i];
         if (!rect->ActiveTimeIndex(step.index))
           continue;
+        if (thinning && i == 0 && !cell.parts.empty())
+          thinKey = static_cast<int>(cellsJson.size());
         Json::Value rows(Json::arrayValue);
         for (std::size_t l = 0; l < theStations.size(); l++)
           if (!cell.stationActivity ||
@@ -436,10 +460,31 @@ void NFmiDaliWriter::EmitPointgrids(Block& theBlock,
                                                      : "utc");
       layer["at"] = at;
       layer["cells"] = cellsJson;
+      if (thinning)
+      {
+        if (thinKey >= 0)
+        {
+          Json::Value thin(Json::objectValue);
+          thin["dx"] = DaliJson::Number(param.itsCheckDistance.X());
+          thin["dy"] = DaliJson::Number(param.itsCheckDistance.Y());
+          thin["by"] = "value";
+          thin["cell"] = thinKey;
+          layer["thin"] = thin;
+        }
+        else
+          thinKeyMissing = true;
+      }
       theBlock.layers.append(layer);
       ++itsLayerCount;
     }
   }
+
+  if (!thinNote.empty())
+    theBlock.notes.push_back(thinNote);
+  if (thinKeyMissing)
+    theBlock.notes.push_back(
+        "DistanceCheck: a layer without the first cell of the segment (other cell hour or time "
+        "step) is not thinned");
 
   if (count > 1)
     theBlock.notes.push_back("Map placed stations: " + std::to_string(count) +

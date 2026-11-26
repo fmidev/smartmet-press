@@ -233,7 +233,7 @@ The converter writes the blocks of docs/press-layers.md of smartmet-plugin-wms (
   - Stations or parameters absent from the data at conversion time are left out (qdpress draws
     nothing for them); the segment report says so.
   - Not converted, listed per cell or segment: storage, ValueFactor, Rounding, intervals,
-    probability, PrimaryData, DistanceCheck, ZeroWithMinus, DetachSign, ScaledSymbol,
+    probability, PrimaryData, DistanceCheck (in a table), ZeroWithMinus, DetachSign, ScaledSymbol,
     `#ExtremeTime`, `Extremes` (map maxima and minima), text
     MultiMapping, `ModifyTextBySeason`, `PlaceMoveAlternating`,
     `AlternatingSizeFactor`, `RotatingAngle`, `VerticalLongitude` (in a table; see pointgrids),
@@ -283,8 +283,12 @@ The converter writes the blocks of docs/press-layers.md of smartmet-plugin-wms (
   VerticalLongitude`, `NFmiRotatingParamRect::AdjustToMap`) becomes `"north": "true"` in the
   `rotate` block and the pointgrid gets a polar stereographic page projection with `lon_0` =
   VerticalLongitude (the places stay page points; the projection gives the grid north
-  convergence `lon_0 - longitude`). Not converted: `DistanceCheck`,
-  `UseGridAsStationPointsCropping` thinning.
+  convergence `lon_0 - longitude`). `DistanceCheck x y` becomes the pointgrid key `thin: {dx: x,
+  dy: y, by: "value", cell}` (qdpress `CheckAndSetDistance`): the key cell is the first cell of the
+  segment (the rect of order 1, the only one that checks) when it is a number, letter or symbol,
+  and the box is the page distance unchanged; the locations keep the qdpress station order. A
+  layer without that cell (another cell hour) is not thinned, with a note; in a table the
+  `DistanceCheck` is not converted. Not converted: `UseGridAsStationPointsCropping` thinning.
 - **Area operations → `extreme` layers**: a segment with `AreaMaximum`/`AreaMinimum` cells over
   point data. qdpress computes every area operation cell over all stations and draws it at its
   own place; each drawn cell is one `extreme` layer (`<segment>_extreme_<n>`) at the cell

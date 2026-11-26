@@ -1814,8 +1814,6 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
     theBlock.notes.push_back(
         "PrimaryData (a preferred data with fallback) is not supported: the "
         "segment Data is used");
-  if (param.itsCheckDistance.X() > 0 || param.itsCheckDistance.Y() > 0)
-    theBlock.notes.push_back("DistanceCheck is not supported");
 
   // ---- stations (NFmiPressParam::WritePS station loop)
   using Station = SegmentStation;
@@ -2275,6 +2273,9 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
         theBlock.notes.push_back(cells[i].qid +
                                  " (rotatingsymbol): VerticalLongitude (map north correction) "
                                  "is not supported in a table");
+
+  if (!pointgrid && param.IsDistanceCheck())
+    theBlock.notes.push_back("DistanceCheck is only converted for map placed stations (pointgrid)");
 
   if (pointgrid)
   {
