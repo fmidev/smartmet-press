@@ -1,7 +1,9 @@
 #include "DaliBlocks.h"
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <set>
+#include <sstream>
 
 namespace DaliBlocks
 {
@@ -582,6 +584,301 @@ std::string Signature(const Json::Value& theGroup)
   return s;
 }
 
+
+// ----------------------------------------------------------------------
+// Sun time sections: a title, the town columns (a segment each with a sunrise and a sunset
+// timetext and the town name) and a rule become one instance of the sun_times superblock of the
+// press customer (superblocks/sun_times.json, docs/press-layers.md 8.6). The geometry of the
+// superblock: the title baseline 2.45, the name 12.1, the times 20.1 and 28.1 and the rule 21.4
+// below the origin, the columns 1 right of the origin and a step apart.
+// ----------------------------------------------------------------------
+
+const double SunTol = 0.1;  // the converter rounds to 0.01, the superblock constants to 0.05
+
+bool Near(double theA, double theB, double theTol = SunTol)
+{
+  return std::fabs(theA - theB) <= theTol;
+}
+
+std::string StyleOf(const Json::Value& theProduct, const Json::Value& theClass, const char* theKey)
+{
+  const auto& styles = theProduct["defs"]["styles"];
+  const std::string name = "." + theClass.asString();
+  if (!styles.isObject() || !styles.isMember(name))
+    return {};
+  return styles[name].get(theKey, "").asString();
+}
+
+// One town column: a group {sunrise timetext, sunset timetext, the table with the name}
+struct SunColumn
+{
+  Json::ArrayIndex index = 0;
+  double x = 0;
+  double y = 0;
+  std::string name;
+  double lon = 0;
+  double lat = 0;
+  std::string qid;
+};
+
+// Why the group is not a plain town column, or an empty string and the column
+std::string SunColumnOf(const Json::Value& theProduct, const Json::Value& theGroup, SunColumn& theColumn)
+{
+  const auto& layers = theGroup["layers"];
+  if (!layers.isArray() || layers.size() != 3 || Kind(layers[0]) != "timetext" ||
+      Kind(layers[1]) != "timetext" || Kind(layers[2]) != "table")
+    return "not a sunrise, sunset and name table";
+  const auto& rise = layers[0];
+  const auto& set = layers[1];
+  const auto& table = layers[2];
+  if (rise.get("kind", "").asString() != "sunrise" || set.get("kind", "").asString() != "sunset")
+    return "the times are not a sunrise and a sunset in this order";
+  if (!table["locations"].isArray() || table["locations"].size() != 1 ||
+      !table["cells"].isArray() || !table["cells"].empty() || !table.isMember("row_header"))
+    return "the name table is not a lone station name";
+  if (!OnlyKeys(theGroup, {"qid", "layer_type", "x", "y", "condition", "layers"}))
+    return "the group has other keys";
+  if (!OnlyKeys(rise, {"qid", "layer_type", "kind", "day", "format", "longitude", "latitude", "x", "y", "attributes"}) ||
+      !OnlyKeys(set, {"qid", "layer_type", "kind", "day", "format", "longitude", "latitude", "x", "y", "attributes"}))
+    return "the times have other keys";
+  const auto& loc = table["locations"][0];
+  if (!Near(Num(rise["longitude"]), Num(loc["longitude"]), 1e-6) ||
+      !Near(Num(rise["latitude"]), Num(loc["latitude"]), 1e-6) ||
+      !Near(Num(set["longitude"]), Num(loc["longitude"]), 1e-6) ||
+      !Near(Num(set["latitude"]), Num(loc["latitude"]), 1e-6))
+    return "the times are not those of the named station";
+  if (!Near(Num(rise["x"]), 0) || !Near(Num(set["x"]), 0) || !Near(Num(rise["y"]), 20.1) ||
+      !Near(Num(set["y"]), 28.1) || !Near(Num(table["row_header"].get("dx", 0)), 0) ||
+      !Near(Num(table["row_header"].get("dy", 0)), 12.1))
+    return "the columns differ in layout from the sun_times superblock";
+  if (rise["day"] != set["day"] || rise["format"] != set["format"] || rise["attributes"] != set["attributes"])
+    return "the sunrise and the sunset differ in day, format or style";
+  // fonts: the superblock draws the name at weight 600 and the times at 300, one font and size
+  const auto& cls = rise["attributes"]["class"];
+  const auto& name = table["row_header"]["class"];
+  const auto family = StyleOf(theProduct, cls, "font-family");
+  const auto size = StyleOf(theProduct, cls, "font-size");
+  if (family.empty() || size.empty() || StyleOf(theProduct, name, "font-family") != family ||
+      StyleOf(theProduct, name, "font-size") != size ||
+      StyleOf(theProduct, cls, "font-weight") != "300" ||
+      StyleOf(theProduct, name, "font-weight") != "600" ||
+      StyleOf(theProduct, cls, "text-anchor") != "start" ||
+      StyleOf(theProduct, name, "text-anchor") != "start" ||
+      !StyleOf(theProduct, cls, "fill").empty() || !StyleOf(theProduct, name, "fill").empty())
+    return "the fonts of the name and the times differ from the superblock (one font and size, "
+           "weights 600 and 300, black)";
+  theColumn.x = Num(theGroup["x"]);
+  theColumn.y = Num(theGroup["y"]);
+  theColumn.name = loc["name"].asString();
+  theColumn.lon = Num(loc["longitude"]);
+  theColumn.lat = Num(loc["latitude"]);
+  theColumn.qid = theGroup["qid"].asString();
+  return {};
+}
+
+void ConvertSunTimes(Json::Value& theProduct, Json::Value& theLayers, DaliBlocks::Result& theResult)
+{
+  if (!theLayers.isArray())
+    return;
+  std::vector<bool> remove(theLayers.size(), false);
+  std::map<Json::ArrayIndex, Json::Value> replace;
+  int counter = 0;
+
+  for (Json::ArrayIndex i = 0; i < theLayers.size();)
+  {
+    // a run of groups that are sunrise and sunset columns
+    std::vector<SunColumn> columns;
+    std::string why;
+    Json::ArrayIndex j = i;
+    for (; j < theLayers.size(); j++)
+    {
+      const auto& g = theLayers[j];
+      const auto& ls = g["layers"];
+      if (!IsGroup(g) || !ls.isArray() || ls.empty() || Kind(ls[0]) != "timetext" ||
+          ls[0].get("kind", "") != "sunrise")
+        break;
+      SunColumn column;
+      const auto reason = SunColumnOf(theProduct, g, column);
+      if (!reason.empty())
+      {
+        if (why.empty())
+          why = g["qid"].asString() + ": " + reason;
+        columns.clear();
+        j++;
+        break;
+      }
+      column.index = j;
+      columns.push_back(column);
+    }
+    if (j == i)
+    {
+      i++;
+      continue;
+    }
+    const Json::ArrayIndex first = i;
+    i = j;
+    const std::string where = theLayers[first]["qid"].asString() + " ... " + theLayers[j - 1]["qid"].asString();
+    if (columns.empty())
+    {
+      theResult.notes.push_back("Sun times " + where + " kept as segments (not the sun_times superblock): " + why);
+      continue;
+    }
+
+    // equal columns: the same condition, row, and spacing
+    const auto& head = theLayers[first];
+    std::string problem;
+    double step = 0;
+    for (std::size_t k = 0; k < columns.size() && problem.empty(); k++)
+    {
+      const auto& g = theLayers[columns[k].index];
+      if (g.get("condition", Json::Value()) != head.get("condition", Json::Value()))
+        problem = "the columns have different conditions";
+      else if (g["layers"][0]["format"] != head["layers"][0]["format"] ||
+               g["layers"][0]["day"] != head["layers"][0]["day"] ||
+               g["layers"][0]["attributes"] != head["layers"][0]["attributes"] ||
+               g["layers"][2]["row_header"]["class"] != head["layers"][2]["row_header"]["class"])
+        problem = "the columns differ in format, day or style";
+      else if (!Near(columns[k].y, columns[0].y))
+        problem = "the columns are not on one row";
+      else if (k == 1)
+        step = columns[1].x - columns[0].x;
+      else if (k > 1 && !Near(columns[k].x - columns[k - 1].x, step, 0.01))
+      {
+        std::ostringstream o;
+        o << "the column spacing is not equal (";
+        for (std::size_t m = 1; m < columns.size(); m++)
+          o << (m > 1 ? ", " : "") << columns[m].x - columns[m - 1].x;
+        o << ")";
+        problem = o.str();
+      }
+    }
+    if (problem.empty() && columns.size() > 1 && step <= 0)
+      problem = "the columns are not in left to right order";
+
+    // the title right before the columns and the rule
+    const double ox = columns[0].x - 1;
+    const double oy = columns[0].y;
+    Json::ArrayIndex titleIndex = 0;
+    Json::ArrayIndex ruleIndex = 0;
+    Json::Value title;
+    if (problem.empty())
+    {
+      if (first == 0)
+        problem = "no title before the columns";
+      else
+      {
+        const auto& t = theLayers[first - 1];
+        const bool ok = IsGroup(t) && t["layers"].isArray() && t["layers"].size() == 1 &&
+                        Kind(t["layers"][0]) == "tag" && t["layers"][0]["tags"].isArray() &&
+                        t["layers"][0]["tags"].size() == 1 &&
+                        t["layers"][0]["tags"][0].get("tag", "") == "text" &&
+                        t.get("condition", Json::Value()) == head.get("condition", Json::Value()) &&
+                        OnlyKeys(t, {"qid", "layer_type", "x", "y", "condition", "layers"});
+        if (!ok)
+          problem = "no plain title text before the columns";
+        else
+        {
+          const auto& a = t["layers"][0]["tags"][0]["attributes"];
+          const double tx = Num(t.get("x", 0)) + std::stod(a.get("x", "0").asString());
+          const double ty = Num(t.get("y", 0)) + std::stod(a.get("y", "0").asString());
+          if (!OnlyKeys(a, {"x", "y", "font-family", "font-size"}) || !Near(tx, ox) || !Near(ty, oy + 2.45))
+            problem = "the title is not at the superblock title position or has other styles";
+          else
+          {
+            titleIndex = first - 1;
+            title = t;
+          }
+        }
+      }
+    }
+    Json::Value rule;
+    double ruleWidth = 0;
+    if (problem.empty())
+    {
+      // the rule: any plain dot image of the page at the superblock rule position
+      bool found = false;
+      for (Json::ArrayIndex r = 0; r < theLayers.size() && !found; r++)
+      {
+        const auto& g = theLayers[r];
+        if (!IsGroup(g) || !g["layers"].isArray() || g["layers"].size() != 1)
+          continue;
+        const auto& img = g["layers"][0];
+        if (Kind(img) != "image" || !img.isMember("height") || !Near(Num(img["height"]), 0.6) ||
+            !img["symbol"].isString() || img["symbol"].asString().find("1x1_dot") == std::string::npos)
+          continue;
+        if (Near(Num(g.get("x", 0)) + Num(img["x"]), ox) &&
+            Near(Num(g.get("y", 0)) + Num(img["y"]), oy + 21.4))
+        {
+          ruleIndex = r;
+          ruleWidth = Num(img["width"]);
+          found = true;
+        }
+      }
+      if (!found)
+        problem = "no rule (1x1_dot image) at the superblock rule position";
+    }
+    if (!problem.empty())
+    {
+      theResult.notes.push_back("Sun times " + where + " kept as segments (not the sun_times superblock): " + problem);
+      continue;
+    }
+
+    // the instance
+    const auto& rise = head["layers"][0];
+    const auto& cls = rise["attributes"]["class"];
+    Json::Value settings(Json::objectValue);
+    settings["title"] = title["layers"][0]["tags"][0]["cdata"];
+    settings["day"] = rise["day"];
+    settings["format"] = rise["format"];
+    settings["font"] = StyleOf(theProduct, cls, "font-family");
+    settings["title_size"] = title["layers"][0]["tags"][0]["attributes"]["font-size"];
+    settings["size"] = StyleOf(theProduct, cls, "font-size");
+    if (columns.size() > 1)
+      settings["step"] = Rounded(step);
+    settings["width"] = Rounded(ruleWidth);
+    Json::Value towns(Json::arrayValue);
+    for (const auto& c : columns)
+    {
+      Json::Value town(Json::objectValue);
+      town["name"] = c.name;
+      town["longitude"] = c.lon;
+      town["latitude"] = c.lat;
+      towns.append(town);
+      if (c.lon < 19 || c.lon > 32 || c.lat < 59.5 || c.lat > 70.2)
+        theResult.notes.push_back("Sun times " + where + ": " + c.name +
+                                  " is outside Finland: its time is now in its own local time zone (tz location), qdpress showed Finnish time");
+    }
+    settings["towns"] = towns;
+    Json::Value instance(Json::objectValue);
+    instance["qid"] = "suntimes_" + std::to_string(++counter);
+    instance["layer_type"] = "superblock";
+    instance["definition"] = "sun_times";
+    instance["x"] = Rounded(ox);
+    instance["y"] = Rounded(oy);
+    if (head.isMember("condition"))
+      instance["condition"] = head["condition"];
+    instance["settings"] = settings;
+
+    replace[titleIndex] = instance;
+    for (Json::ArrayIndex k = first; k < j; k++)
+      remove[k] = true;
+    remove[ruleIndex] = true;
+    ++theResult.superblocks;
+    ++theResult.sunTimes;
+  }
+
+  Json::Value out(Json::arrayValue);
+  for (Json::ArrayIndex i = 0; i < theLayers.size(); i++)
+  {
+    const auto it = replace.find(i);
+    if (it != replace.end())
+      out.append(it->second);
+    else if (!remove[i])
+      out.append(theLayers[i]);
+  }
+  theLayers = out;
+}
+
 const std::size_t MaxParameters = 8;
 
 void ConvertSuperBlocks(Json::Value& theLayers,
@@ -702,6 +999,8 @@ void Convert(Json::Value& theProduct,
 
   for (auto& view : theProduct["views"])
     ConvertWeatherMaps(view["layers"], theResult);
+  for (auto& view : theProduct["views"])
+    ConvertSunTimes(theProduct, view["layers"], theResult);
   for (auto& view : theProduct["views"])
     ConvertSuperBlocks(view["layers"], theProductName, theResult);
 

@@ -200,3 +200,92 @@ BOOST_AUTO_TEST_CASE(pointgrids_apart_stay)
   DaliBlocks::Convert(product, "prod", result);
   BOOST_CHECK_EQUAL(result.weathermaps, 0u);
 }
+
+namespace
+{
+std::string sunColumn(const std::string& theQid, double theX, const std::string& theName, double theLon, double theLat)
+{
+  std::ostringstream s;
+  s << R"({"layer_type":"group","qid":")" << theQid << R"(","x":)" << theX << R"(,"y":120,"layers":[
+    {"qid":")" << theQid << R"(_sun_1","layer_type":"timetext","kind":"sunrise","day":1,"format":"%-H:%M","longitude":)"
+    << theLon << R"(,"latitude":)" << theLat << R"(,"x":0,"y":20.12,"attributes":{"class":"c6"}},
+    {"qid":")" << theQid << R"(_sun_2","layer_type":"timetext","kind":"sunset","day":1,"format":"%-H:%M","longitude":)"
+    << theLon << R"(,"latitude":)" << theLat << R"(,"x":0,"y":28.12,"attributes":{"class":"c6"}},
+    {"qid":")" << theQid << R"(_table_1","layer_type":"table","cells":[],"locations":[{"name":")" << theName
+    << R"(","longitude":)" << theLon << R"(,"latitude":)" << theLat << R"(}],
+     "row_header":{"class":"c7","dx":0,"dy":12.12}}]})";
+  return s.str();
+}
+
+std::string sunProduct(double theX3)
+{
+  std::ostringstream s;
+  s << R"({"defs":{"styles":{
+      ".c6":{"font-family":"Caslon Doric","font-size":"6px","font-weight":"300","text-anchor":"start"},
+      ".c7":{"font-family":"Caslon Doric","font-size":"6px","font-weight":"600","text-anchor":"start"}}},
+    "views":[{"qid":"page","layers":[
+    {"layer_type":"group","qid":"segment_1","x":0,"y":0,"layers":[
+      {"qid":"segment_1_text_1_text","layer_type":"tag","tags":[{"tag":"text","cdata":"AURINGON NOUSU JA LASKU",
+        "attributes":{"font-family":"Caslon Doric","font-size":"7px","x":"227","y":"122.47"}}]}]},)"
+    << sunColumn("segment_2", 228, "Varkaus", 27.886, 62.3126) << ","
+    << sunColumn("segment_3", 294, "Helsinki", 24.95, 60.18) << ","
+    << sunColumn("segment_4", theX3, "Oulu", 25.5082, 64.9939) << R"(,
+    {"layer_type":"group","qid":"fixedsymbollocations_1","x":0,"y":0,"layers":[
+      {"qid":"fixedsymbollocations_1_1_symbol","layer_type":"image","symbol":"converted/images/FMI/Dots/1x1_dot",
+       "x":227,"y":141.4,"width":219,"height":0.6}]}
+  ]}]})";
+  return s.str();
+}
+}  // namespace
+
+BOOST_AUTO_TEST_CASE(sun_time_section_becomes_a_sun_times_superblock)
+{
+  Json::Value product = parse(sunProduct(360));  // spacing 66, 66
+  DaliBlocks::Result result;
+  DaliBlocks::Convert(product, "prod", result);
+
+  const auto& layers = product["views"][0]["layers"];
+  BOOST_REQUIRE_EQUAL(layers.size(), 1u);
+  const auto& sb = layers[0];
+  BOOST_CHECK_EQUAL(sb["layer_type"].asString(), "superblock");
+  BOOST_CHECK_EQUAL(sb["definition"].asString(), "sun_times");
+  BOOST_CHECK_EQUAL(sb["x"].asInt(), 227);
+  BOOST_CHECK_EQUAL(sb["y"].asInt(), 120);
+  const auto& set = sb["settings"];
+  BOOST_CHECK_EQUAL(set["title"].asString(), "AURINGON NOUSU JA LASKU");
+  BOOST_CHECK_EQUAL(set["day"].asInt(), 1);
+  BOOST_CHECK_EQUAL(set["format"].asString(), "%-H:%M");
+  BOOST_CHECK_EQUAL(set["font"].asString(), "Caslon Doric");
+  BOOST_CHECK_EQUAL(set["size"].asString(), "6px");
+  BOOST_CHECK_EQUAL(set["title_size"].asString(), "7px");
+  BOOST_CHECK_EQUAL(set["step"].asInt(), 66);
+  BOOST_CHECK_EQUAL(set["width"].asInt(), 219);
+  BOOST_REQUIRE_EQUAL(set["towns"].size(), 3u);
+  BOOST_CHECK_EQUAL(set["towns"][0]["name"].asString(), "Varkaus");
+  BOOST_CHECK_EQUAL(set["towns"][2]["name"].asString(), "Oulu");
+  BOOST_CHECK_EQUAL(result.sunTimes, 1u);
+  BOOST_CHECK(result.notes.empty());
+}
+
+BOOST_AUTO_TEST_CASE(sun_time_section_with_unequal_spacing_stays)
+{
+  Json::Value product = parse(sunProduct(357));  // spacing 66, 63
+  DaliBlocks::Result result;
+  DaliBlocks::Convert(product, "prod", result);
+
+  BOOST_CHECK_EQUAL(product["views"][0]["layers"].size(), 5u);
+  BOOST_CHECK_EQUAL(result.sunTimes, 0u);
+  BOOST_REQUIRE_EQUAL(result.notes.size(), 1u);
+  BOOST_CHECK(result.notes[0].find("spacing is not equal (66, 63)") != std::string::npos);
+}
+
+BOOST_AUTO_TEST_CASE(sun_time_section_without_rule_stays)
+{
+  Json::Value product = parse(sunProduct(360));
+  product["views"][0]["layers"].removeIndex(4, nullptr);  // the rule
+  DaliBlocks::Result result;
+  DaliBlocks::Convert(product, "prod", result);
+  BOOST_CHECK_EQUAL(result.sunTimes, 0u);
+  BOOST_REQUIRE_EQUAL(result.notes.size(), 1u);
+  BOOST_CHECK(result.notes[0].find("no rule") != std::string::npos);
+}

@@ -217,6 +217,16 @@ The converter writes the blocks of docs/press-layers.md of smartmet-plugin-wms (
       the format as in time texts, the cell position and class. qdpress shows the station's
       local time; Dali Finnish time (`press.tz`), reported for stations outside Finland. The
       sun algorithms differ by 1-4 minutes (`Fmi::Astronomy`, known since milestone 3).
+    - A sun time section (a title text segment, one segment per town with a `SunRise` and a `SunSet`
+      under the town name, and a rule 1x1_dot image, as in a local paper) becomes one instance
+      of the `sun_times` superblock of the press customer (`definition: "sun_times"`, settings
+      `title`, `day`, `format`, `font`, `title_size`, `size`, `step`, `width`, `towns`), when the
+      layout is that of the superblock: equal column spacing, one font and size (name weight 600,
+      times 300), the title and the rule at the superblock positions. Otherwise the segments stay
+      as they are, with a note naming the reason (e.g. the spacing 66, 63, 65 of the local paper
+      products). The superblock shows each time in the local time zone of its town
+      (`tz: "location"`), qdpress the product zone: the same for Finnish towns, towns outside
+      Finland get a note.
     - Mapping ranges: qdpress maps `lo - 1e-5 <= v <= hi + 1e-5`; Dali `symbols`/`texts` are
       `lolimit <= v < hilimit`: an integral single value is `value`, else `lolimit` is the
       limit (integral) or qdpress's bottom, `hilimit` the upper limit + 0.001 (below the data

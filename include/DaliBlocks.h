@@ -8,6 +8,8 @@
  *
  *  - a group of a background artwork and one pointgrid per time over hand-placed stations becomes
  *    a `weathermap` block; the weather symbol tables become symbol-set mappings
+ *  - a title, the sunrise and sunset columns of the towns of one section (equal spacing) and the
+ *    rule become one instance of the `sun_times` superblock of the press customer
  *  - sibling groups of one structure (the same layers and values, apart from some leaf values)
  *    become instances of a `superblock` whose definition declares the differing values as
  *    parameters
@@ -31,6 +33,7 @@ struct Result
   std::map<std::string, Json::Value> files;
   std::vector<std::string> notes;
   std::size_t weathermaps = 0;
+  std::size_t sunTimes = 0;          // sun_times superblock instances (included in superblocks)
   std::size_t superblocks = 0;       // instances
   std::size_t definitions = 0;       // definition files
   std::size_t layersBefore = 0;      // layers of the product before the pass
