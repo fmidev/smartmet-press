@@ -167,8 +167,8 @@ bool ShiftLayer(Json::Value& theLayer, int theHours, int theDays)
     return false;
   // The plugin writes the default times out before the shift (a key left out here when it keeps
   // its default value, as in ShiftDayHour)
-  if ((type == "pointgrid" || type == "extreme" || type == "centres") &&
-      !theLayer.isMember("at") && theHours != 0)
+  if ((type == "pointgrid" || type == "extreme" || type == "centres") && !theLayer.isMember("at") &&
+      theHours != 0)
     theLayer["at"] = Json::Value(Json::objectValue);
   if (type == "weathermap" && !theLayer.isMember("at") && theLayer.isMember("towns") &&
       theHours != 0)
@@ -516,9 +516,8 @@ void MarkLayer(Json::Value& theLayer,
     else if (type == "tag" && Has(theLayer, "attributes", Json::objectValue))
       TakeTagAttributes(theLayer["attributes"], thePositions);
     // Layers drawn through a projection in the coordinates of the repeat do not move with it
-    static const std::set<std::string> movable = {"group", "tag", "timetext", "image",
-                                                  "textblock", "table", "extreme", "chart",
-                                                  "pointgrid"};
+    static const std::set<std::string> movable = {
+        "group", "tag", "timetext", "image", "textblock", "table", "extreme", "chart", "pointgrid"};
     if (!positioned && movable.count(type) == 0)
       thePositions.fixed = true;  // weathermap, superblock without x/y, centres, maps, ...
     if (own && (type == "group" || type == "weathermap" || type == "superblock"))
