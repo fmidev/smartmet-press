@@ -1025,6 +1025,9 @@ Json::Value NFmiDaliWriter::MakeProduct() const
       weekdays.append(day);
     press["names"]["en"]["weekdays_abbr"] = weekdays;
   }
+  // screen previews (svg, png): the hairlines of the converted EPS artwork at least 0.75 px wide,
+  // print (pdf) is unchanged
+  press["preview"]["min_stroke_width"] = 0.75;
   product["press"] = press;
 
   Json::Value projection(Json::objectValue);

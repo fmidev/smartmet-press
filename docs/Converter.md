@@ -72,7 +72,9 @@ The converter writes the blocks of docs/press-layers.md of smartmet-plugin-wms (
   `projection` is `{crs: "data", xsize, ysize}` with the page size rounded up (see Product for products
   without gridded data).
 - **`press` block.** `compat: "qdpress"`, `tz`: the qdpress host zone (`press::tz` in the qdpress configuration, else `TZ`, else the system zone; production hosts run in local time, not necessarily Helsinki), `decimal_separator: ","`,
-  `zero_sign: true`, `page`.
+  `zero_sign: true`, `page`, `preview: {min_stroke_width: 0.75}` (the svg and png previews draw
+  the hairlines of the converted EPS artwork at least 0.75 px wide, e.g. the 0.37 px finland-mask
+  outline; pdf output is unchanged, docs/press-layers.md 3.2).
 - **Product.** `language` (from `Language`), `producer` (from the first gridded `Data`, else the
   first `Data`), `title`. Without gridded data the projection is a fixed `EPSG:3067` box of the
   page size instead of `crs: "data"` (point data has no area).
