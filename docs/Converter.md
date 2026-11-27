@@ -298,7 +298,10 @@ The converter writes the blocks of docs/press-layers.md of smartmet-plugin-wms (
   `rotate` block and the pointgrid gets a polar stereographic page projection with `lon_0` =
   VerticalLongitude (the places stay page points; the projection gives the grid north
   convergence `lon_0 - longitude`). `DistanceCheck x y` becomes the pointgrid key `thin: {dx: x,
-  dy: y, by: "value", cell}` (qdpress `CheckAndSetDistance`): the key cell is the first cell of the
+  dy: y, by: "value", cell, group}` (qdpress `CheckAndSetDistance`): `group` is the segment qid,
+  so the pointgrids of all the time steps of the segment share one list of accepted points
+  compared at page positions, as qdpress keeps one list per `#Segment` (never cleared) and
+  compares the page place of the symbol group including the time step shift; the key cell is the first cell of the
   segment (the rect of order 1, the only one that checks) when it is a number, letter or symbol,
   and the box is the page distance unchanged; the locations keep the qdpress station order. A
   layer without that cell (another cell hour) is not thinned, with a note; in a table the

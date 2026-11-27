@@ -524,6 +524,8 @@ void NFmiDaliWriter::EmitPointgrids(Block& theBlock,
           thin["dy"] = DaliJson::Number(param.itsCheckDistance.Y());
           thin["by"] = "value";
           thin["cell"] = thinKey;
+          // qdpress keeps one list of accepted points per segment over all its time steps
+          thin["group"] = theBlock.qid;
           layer["thin"] = thin;
         }
         else
