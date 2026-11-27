@@ -2357,9 +2357,10 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
             "DistanceCheck of the Extremes (qdpress merges extrema closer than it) is replaced by "
             "the persistence analysis of the centres layer");
     }
-    // Only the extremes (the grid points as stations draw nothing else): no pointgrids
+    // Only the extremes (the grid points as stations draw nothing else): no pointgrids. Other
+    // segments always go through EmitPointgrids (its notes, e.g. DistanceCheck not converted).
     const bool others = std::find(made.begin(), made.end(), true) != made.end();
-    if (others || !names.empty())
+    if (centreRects.empty() || others || !names.empty())
       EmitPointgrids(theBlock, theParam, stations, steps, cells, made, names, relHours, producer);
     namesDrawn = stations.size();
     segmentNames.insert(mapNames.begin(), mapNames.end());
