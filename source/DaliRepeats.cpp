@@ -143,6 +143,17 @@ void ShiftPeriod(Json::Value& thePeriod, int theDays)
   }
 }
 
+// A weathermap times entry with a time of its own (else only dx/dy: the block's at)
+bool TimeEntry(const Json::Value& theEntry)
+{
+  if (!theEntry.isObject())
+    return false;
+  for (const char* key : {"at", "day", "hour", "localtime", "on", "latest"})
+    if (theEntry.isMember(key))
+      return true;
+  return false;
+}
+
 // False if the layer has something the plugin would not shift as the converter expects (an
 // absolute time, a repeat)
 bool ShiftLayer(Json::Value& theLayer, int theHours, int theDays)
@@ -154,6 +165,27 @@ bool ShiftLayer(Json::Value& theLayer, int theHours, int theDays)
     return false;
   if (theLayer.isMember("time") && theHours != 0)
     return false;
+  // The plugin writes the default times out before the shift (a key left out here when it keeps
+  // its default value, as in ShiftDayHour)
+  if ((type == "pointgrid" || type == "extreme" || type == "centres") &&
+      !theLayer.isMember("at") && theHours != 0)
+    theLayer["at"] = Json::Value(Json::objectValue);
+  if (type == "weathermap" && !theLayer.isMember("at") && theLayer.isMember("towns") &&
+      theHours != 0)
+  {
+    bool own_times = false;
+    if (Has(theLayer, "times", Json::arrayValue))
+      for (const auto& entry : theLayer["times"])
+        own_times = own_times || TimeEntry(entry);
+    if (!own_times)
+    {
+      if (Has(theLayer, "contours", Json::arrayValue))
+        for (const auto& entry : theLayer["contours"])
+          if (entry.isObject() && !entry.isMember("at") && !entry.isMember("time"))
+            return false;  // the plugin throws
+      theLayer["at"] = Json::Value(Json::objectValue);
+    }
+  }
   if (Has(theLayer, "condition", Json::objectValue) &&
       Has(theLayer["condition"], "data", Json::objectValue))
   {
@@ -202,7 +234,7 @@ bool ShiftLayer(Json::Value& theLayer, int theHours, int theDays)
           continue;
         if (entry.isMember("at"))
           ShiftAt(entry["at"], theHours);
-        else
+        else if (TimeEntry(entry))
           ShiftAt(entry, theHours);
       }
     if (Has(theLayer, "contours", Json::arrayValue))
@@ -335,25 +367,44 @@ struct Positions
 {
   std::vector<std::pair<double, double>> points;  // the absolute positions, in order
   bool ok = true;
+  // content in the coordinates of the repeat that does not move with a translation: projected
+  // places and maps, isoline labels, path data; a copy with such content cannot be moved
+  bool fixed = false;
 };
 
 // Replace the pair (x, y) of keys of an object (numbers or number texts) by marks
-bool TakePair(Json::Value& theJson, Positions& thePositions)
+bool TakePair(Json::Value& theJson,
+              Positions& thePositions,
+              const char* theX = "x",
+              const char* theY = "y")
 {
   if (!theJson.isObject())
     return false;
   double x = 0;
   double y = 0;
-  const bool hx = theJson.isMember("x") && NumberText(theJson["x"], x);
-  const bool hy = theJson.isMember("y") && NumberText(theJson["y"], y);
+  const bool hx = theJson.isMember(theX) && NumberText(theJson[theX], x);
+  const bool hy = theJson.isMember(theY) && NumberText(theJson[theY], y);
   if (!hx && !hy)
     return false;
   thePositions.points.emplace_back(x, y);
   if (hx)
-    theJson["x"] = Mark;
+    theJson[theX] = Mark;
   if (hy)
-    theJson["y"] = Mark;
+    theJson[theY] = Mark;
   return true;
+}
+
+// The positions of the SVG attributes of a tag: x/y, cx/cy, x1/y1, x2/y2; path data is fixed
+bool TakeTagAttributes(Json::Value& theAttributes, Positions& thePositions)
+{
+  bool any = false;
+  any = TakePair(theAttributes, thePositions) || any;
+  any = TakePair(theAttributes, thePositions, "cx", "cy") || any;
+  any = TakePair(theAttributes, thePositions, "x1", "y1") || any;
+  any = TakePair(theAttributes, thePositions, "x2", "y2") || any;
+  if (theAttributes.isMember("d") || theAttributes.isMember("points"))
+    thePositions.fixed = true;
+  return any;
 }
 
 // "translate(a,b) rest": the pair and the rest
@@ -453,13 +504,23 @@ void MarkLayer(Json::Value& theLayer,
   bool translated = false;  // its own element is transformed (clip-path relative)
   if (theAbsolute)
   {
+    bool positioned = false;
     if (TakePair(theLayer, thePositions))
+    {
+      positioned = true;
       own = (type == "group" || type == "weathermap" || type == "superblock" || type == "table");
+    }
     else if (Has(theLayer, "attributes", Json::objectValue) &&
              TakeTranslate(theLayer["attributes"], thePositions))
-      own = translated = true;
+      positioned = own = translated = true;
     else if (type == "tag" && Has(theLayer, "attributes", Json::objectValue))
-      TakePair(theLayer["attributes"], thePositions);
+      TakeTagAttributes(theLayer["attributes"], thePositions);
+    // Layers drawn through a projection in the coordinates of the repeat do not move with it
+    static const std::set<std::string> movable = {"group", "tag", "timetext", "image",
+                                                  "textblock", "table", "extreme", "chart",
+                                                  "pointgrid"};
+    if (!positioned && movable.count(type) == 0)
+      thePositions.fixed = true;  // weathermap, superblock without x/y, centres, maps, ...
     if (own && (type == "group" || type == "weathermap" || type == "superblock"))
       translated = true;
     if (!own)
@@ -467,7 +528,7 @@ void MarkLayer(Json::Value& theLayer,
       if (Has(theLayer, "tags", Json::arrayValue))
         for (auto& tag : theLayer["tags"])
           if (Has(tag, "attributes", Json::objectValue))
-            TakePair(tag["attributes"], thePositions);
+            TakeTagAttributes(tag["attributes"], thePositions);
       if (Has(theLayer, "locations", Json::arrayValue))
       {
         // Isoline labels are placed on the isolines near the place in the projection of the
@@ -475,7 +536,13 @@ void MarkLayer(Json::Value& theLayer,
         const bool fixed =
             (Has(theLayer, "cells", Json::arrayValue) &&
              theLayer["cells"].toStyledString().find("\"isoline_label\"") != std::string::npos);
+        if (fixed)
+          thePositions.fixed = true;
         for (auto& location : theLayer["locations"])
+        {
+          // a place projected from longitude and latitude (also one with only dx/dy)
+          if (!Has(location, "place", Json::objectValue) || !location["place"].isMember("x"))
+            thePositions.fixed = true;
           if (Has(location, "place", Json::objectValue))
           {
             if (!fixed)
@@ -485,6 +552,7 @@ void MarkLayer(Json::Value& theLayer,
                 if (location["place"].isMember(key))
                   location["place"][key] = "\x01fixed " + location["place"][key].toStyledString();
           }
+        }
       }
     }
     if (Has(theLayer, "clip", Json::objectValue))
@@ -701,10 +769,19 @@ std::optional<Copy> MatchCopy(const Json::Value& theFirst,
         return {};
   }
 
+  // A moved copy must move all of its drawing
+  const bool moved = (copy.dx != 0 || copy.dy != 0);
+  if (moved && (pa.fixed || pb.fixed))
+    return {};
+
   Path path;
   std::vector<Path> diffs;
   if (!Diff(expected, actual, path, diffs))
     return {};
+  if (moved)
+    for (const auto& d : diffs)
+      if (d.back() == "d" || d.back() == "points")
+        return {};
   for (const auto& d : diffs)
   {
     const auto key = SetKey(theFirst, d);

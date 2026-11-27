@@ -480,3 +480,39 @@ BOOST_AUTO_TEST_CASE(clipped_maps_share_one_clip)
   // the unused clips are gone
   BOOST_CHECK_EQUAL(product["defs"]["layers"].size(), 1u);
 }
+
+BOOST_AUTO_TEST_CASE(moved_copies_must_move_everything)
+{
+  // The reviewer's case: a timetext moved 60 points per day with a pointgrid projected from
+  // longitude and latitude, which a translation would move off its place
+  Json::Value product = parse(R"({"views":[{"layers":[
+   {"qid":"t_1","layer_type":"timetext","x":10,"y":20,"day":1,"hour":12},
+   {"qid":"p_1","layer_type":"pointgrid","at":{"day":1},"locations":[{"longitude":25,"latitude":60}]},
+   {"qid":"t_2","layer_type":"timetext","x":70,"y":20,"day":2,"hour":12},
+   {"qid":"p_2","layer_type":"pointgrid","at":{"day":2},"locations":[{"longitude":25,"latitude":60}]},
+   {"qid":"t_3","layer_type":"timetext","x":130,"y":20,"day":3,"hour":12},
+   {"qid":"p_3","layer_type":"pointgrid","at":{"day":3},"locations":[{"longitude":25,"latitude":60}]}]}]})");
+  DaliBlocks::Result result;
+  DaliBlocks::ConvertRepeats(product, result);
+  for (const auto& layer : product["views"][0]["layers"])
+    BOOST_CHECK(layer["layer_type"].asString() != "repeat" ||
+                layer["layers"][0]["layer_type"].asString() == "timetext");
+  // the timetexts alone are not consecutive: nothing is folded
+  BOOST_CHECK_EQUAL(result.repeats, 0u);
+
+  // Circles move by cx/cy (a fold), paths do not (no fold)
+  Json::Value circles = parse(R"({"views":[{"layers":[
+   {"qid":"c_1","tag":"circle","attributes":{"cx":"5","cy":"5","r":"2"}},
+   {"qid":"c_2","tag":"circle","attributes":{"cx":"25","cy":"5","r":"2"}},
+   {"qid":"c_3","tag":"circle","attributes":{"cx":"45","cy":"5","r":"2"}}]}]})");
+  DaliBlocks::Result r2;
+  DaliBlocks::ConvertRepeats(circles, r2);
+  BOOST_REQUIRE_EQUAL(r2.repeats, 1u);
+  BOOST_CHECK_EQUAL(circles["views"][0]["layers"][0]["grid"]["dx"].asInt(), 20);
+  Json::Value lines = parse(R"({"views":[{"layers":[
+   {"qid":"l_1","tag":"path","attributes":{"x":"0","d":"M0 0L5 5"}},
+   {"qid":"l_2","tag":"path","attributes":{"x":"20","d":"M0 0L5 5"}}]}]})");
+  DaliBlocks::Result r3;
+  DaliBlocks::ConvertRepeats(lines, r3);
+  BOOST_CHECK_EQUAL(r3.repeats, 0u);
+}

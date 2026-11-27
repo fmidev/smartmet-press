@@ -68,11 +68,15 @@ The converter writes the blocks of docs/press-layers.md of smartmet-plugin-wms (
   weekday headers of a segment, the per-day columns of a strip, the 2 x 2 Finland maps of four
   days, a column of fixed symbols. A copy is one layer or a block of up to 16 consecutive layers
   (the five town labels of one day), repeated at least twice. Copy *i* must be exactly what the
-  plugin makes of the first copy: every relative time inside it (`at`, timetext `day`/`hour`,
+  plugin makes of the first copy (including the default times the plugin writes out, and a layer
+with an absolute time only when the copies share the time): every relative time inside it (`at`, timetext `day`/`hour`,
   `condition.data`, table `times`, weathermap `times` and contour `at`, chart `period`) moved by
   one time step, every page position (`x`/`y`, a leading `translate()` of `attributes.transform`,
   tag `x`/`y` attributes, hand-placed pointgrid places, the image `clip`, the rectangle of a
-  `clip-path` of the defs) moved by one offset, and at most three other leaf values differing
+  `clip-path` of the defs, tag `cx`/`cy`, `x1`/`y1`, `x2`/`y2`) moved by one offset (a moved copy
+must not contain anything a translation cannot move: path data `d`/`points`, pointgrid places
+projected from longitude and latitude or with only `dx`/`dy`, isoline-label places, centres,
+weathermaps without `x`/`y` or a transform, other projected layers; then it is not folded), and at most three other leaf values differing
   (written as `copies[i].set`, keyed by the qid of the inner layer). The times are written as
   `{days: [...], hour}` (one hour), `{from, every, count}` (equal steps) or a list, in the zone of
   the first time (`localtime: "utc"`, `hour_tz`, else the product zone); copies of one time are
