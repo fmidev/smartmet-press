@@ -327,3 +327,156 @@ BOOST_AUTO_TEST_CASE(sun_time_section_without_rule_stays)
   BOOST_REQUIRE_EQUAL(result.notes.size(), 1u);
   BOOST_CHECK(result.notes[0].find("no rule") != std::string::npos);
 }
+
+// ---- repeat layers ----
+
+namespace
+{
+std::string timetext(const std::string& theQid, int theDay, int theHour, double theX)
+{
+  std::ostringstream s;
+  s << R"({"qid":")" << theQid << R"(","layer_type":"timetext","x":)" << theX
+    << R"(,"y":12,"day":)" << theDay << R"(,"hour":)" << theHour
+    << R"(,"hour_tz":"UTC","format":"%a","condition":{"data":{"producer":"p","day":)" << theDay
+    << R"(,"hour":)" << theHour << R"(,"hour_tz":"UTC","require":"time"}}})";
+  return s.str();
+}
+
+Json::Value repeats(const std::string& theExclude = "")
+{
+  Json::Value config(Json::objectValue);
+  config["enabled"] = true;
+  config["exclude"] = Json::Value(Json::objectValue);
+  if (!theExclude.empty())
+    config["exclude"][theExclude] = "renders differently";
+  return config;
+}
+}  // namespace
+
+BOOST_AUTO_TEST_CASE(timetext_row_is_a_repeat)
+{
+  Json::Value product = parse(R"({"views":[{"qid":"page","layers":[)" +
+                              timetext("seg_t1", 1, 15, 10) + "," + timetext("seg_t2", 2, 15, 42) +
+                              "," + timetext("seg_t3", 3, 15, 74) + "]}]}");
+  DaliBlocks::Result result;
+  DaliBlocks::Convert(product, "prod", result, Json::Value(), repeats());
+  BOOST_CHECK_EQUAL(result.repeats, 1u);
+  BOOST_CHECK_EQUAL(result.repeatLayers, 3u);
+  const auto& layers = product["views"][0]["layers"];
+  BOOST_REQUIRE_EQUAL(layers.size(), 1u);
+  const auto& r = layers[0];
+  BOOST_CHECK_EQUAL(r["layer_type"].asString(), "repeat");
+  BOOST_CHECK_EQUAL(r["qid"].asString(), "seg_repeat");
+  Json::StreamWriterBuilder b;
+  b["indentation"] = "";
+  BOOST_CHECK_EQUAL(Json::writeString(b, r["times"]), R"([{"days":[1,2,3],"hour":15,"hour_tz":"UTC"}])");
+  BOOST_CHECK_EQUAL(Json::writeString(b, r["grid"]), R"({"dx":32})");
+  BOOST_CHECK(!r.isMember("copies"));
+  BOOST_CHECK_EQUAL(r["layers"][0]["qid"].asString(), "seg_t1");
+}
+
+BOOST_AUTO_TEST_CASE(repeat_steps_blocks_and_sets)
+{
+  // Two layers per copy (a text and a dot), 8 hour steps, the text format differs in one copy
+  auto t = [](const std::string& q, int d, int h, double x, const std::string& fmt)
+  {
+    auto s = timetext(q, d, h, x);
+    const auto pos = s.find("\"%a\"");
+    return s.replace(pos, 4, "\"" + fmt + "\"");
+  };
+  auto dot = [](const std::string& q, double x)
+  {
+    std::ostringstream s;
+    s << R"({"qid":")" << q << R"(","layer_type":"image","symbol":"dot","x":)" << x + 5
+      << R"(,"y":30,"width":4,"height":4})";
+    return s.str();
+  };
+  Json::Value product = parse(R"({"views":[{"qid":"page","layers":[)" + t("a_t1", 1, 14, 0, "%a") +
+                              "," + dot("a_d1", 0) + "," + t("a_t2", 1, 22, 50, "%a") + "," +
+                              dot("a_d2", 50) + "," + t("a_t3", 2, 6, 100, "%A") + "," +
+                              dot("a_d3", 100) + "]}]}");
+  DaliBlocks::Result result;
+  DaliBlocks::Convert(product, "prod", result, Json::Value(), repeats());
+  BOOST_CHECK_EQUAL(result.repeats, 1u);
+  const auto& r = product["views"][0]["layers"][0];
+  Json::StreamWriterBuilder b;
+  b["indentation"] = "";
+  BOOST_CHECK_EQUAL(Json::writeString(b, r["times"]),
+                    R"([{"count":3,"every":8,"from":{"day":1,"hour":14},"hour_tz":"UTC"}])");
+  BOOST_CHECK_EQUAL(r["layers"].size(), 2u);
+  BOOST_CHECK_EQUAL(Json::writeString(b, r["copies"]), R"([{},{},{"set":{"a_t1.format":"%A"}}])");
+}
+
+BOOST_AUTO_TEST_CASE(position_only_copies_and_exclusion)
+{
+  const std::string layers =
+      R"({"views":[{"qid":"page","layers":[
+        {"qid":"s1","layer_type":"image","symbol":"dot","x":0,"y":0,"width":4,"height":4},
+        {"qid":"s2","layer_type":"image","symbol":"dot","x":0,"y":20,"width":4,"height":4},
+        {"qid":"s3","layer_type":"image","symbol":"dot","x":13,"y":7,"width":4,"height":4},
+        {"qid":"other","layer_type":"image","symbol":"x","x":0,"y":0,"width":4,"height":4}]}]})";
+  Json::Value product = parse(layers);
+  DaliBlocks::Result result;
+  DaliBlocks::Convert(product, "prod", result, Json::Value(), repeats());
+  const auto& r = product["views"][0]["layers"][0];
+  BOOST_CHECK_EQUAL(r["layer_type"].asString(), "repeat");
+  BOOST_CHECK_EQUAL(r["count"].asInt(), 3);
+  Json::StreamWriterBuilder b;
+  b["indentation"] = "";
+  BOOST_CHECK_EQUAL(Json::writeString(b, r["copies"]), R"([{},{"y":20},{"x":13,"y":7}])");
+  BOOST_CHECK_EQUAL(product["views"][0]["layers"][1]["qid"].asString(), "other");
+
+  // Excluded products and products without the configuration are not folded
+  Json::Value excluded = parse(layers);
+  DaliBlocks::Result r2;
+  DaliBlocks::Convert(excluded, "prod", r2, Json::Value(), repeats("prod"));
+  BOOST_CHECK_EQUAL(r2.repeats, 0u);
+  BOOST_REQUIRE_EQUAL(r2.notes.size(), 1u);
+  BOOST_CHECK(r2.notes[0].find("renders differently") != std::string::npos);
+  Json::Value plain = parse(layers);
+  DaliBlocks::Result r3;
+  DaliBlocks::Convert(plain, "prod", r3);
+  BOOST_CHECK_EQUAL(r3.repeats, 0u);
+  BOOST_CHECK_EQUAL(plain["views"][0]["layers"].size(), 4u);
+}
+
+BOOST_AUTO_TEST_CASE(clipped_maps_share_one_clip)
+{
+  // The Iisalmi 2x2 maps: the copies' clips are one clip moved with the copy
+  auto copy = [](int n, double tx, double ty, int day)
+  {
+    std::ostringstream s;
+    s << "{\"qid\":\"m" << n << "_group\",\"layer_type\":\"group\",\"attributes\":{\"clip-path\":\"url(#c"
+      << n << ")\"},\"layers\":[{\"qid\":\"m" << n
+      << "\",\"layer_type\":\"weathermap\",\"area\":\"finland\",\"width\":400,\"height\":656,"
+      << "\"attributes\":{\"transform\":\"translate(" << tx << "," << ty << ") scale(0.28,0.27)\"},"
+      << "\"contours\":[{\"qid\":\"contour\",\"parameter\":\"Temperature\",\"isobands\":\"json:isobands/f"
+      << day << ".json\",\"at\":{\"day\":" << day << ",\"hour\":12,\"localtime\":\"utc\"}}]}]}";
+    return s.str();
+  };
+  auto clip = [](int n, double x, double y)
+  {
+    std::ostringstream s;
+    s << R"({"layer_type":"tag","tag":"clipPath","attributes":{"id":"c)" << n
+      << R"("},"layers":[{"layer_type":"tag","tag":"rect","attributes":{"x":")" << x << R"(","y":")" << y
+      << R"(","width":"69","height":"133"}}]})";
+    return s.str();
+  };
+  Json::Value product = parse(R"({"defs":{"layers":[)" + clip(1, 27, -120) + "," + clip(2, 96.5, 15) +
+                              "," + clip(3, 27, 15) + "," + clip(4, 96.5, -120) +
+                              R"(]},"views":[{"qid":"page","layers":[)" + copy(1, 0, -141.62, 1) +
+                              "," + copy(2, 69.5, -6.62, 4) + "," + copy(3, 0, -6.62, 3) + "," +
+                              copy(4, 69.5, -141.62, 2) + "]}]}");
+  DaliBlocks::Result result;
+  DaliBlocks::Convert(product, "prod", result, Json::Value(), repeats());
+  BOOST_REQUIRE_EQUAL(result.repeats, 1u);
+  const auto& r = product["views"][0]["layers"][0];
+  Json::StreamWriterBuilder b;
+  b["indentation"] = "";
+  BOOST_CHECK_EQUAL(Json::writeString(b, r["times"]),
+                    R"([{"days":[1,4,3,2],"hour":12,"localtime":"utc"}])");
+  BOOST_CHECK_EQUAL(Json::writeString(b, r["copies"][1]),
+                    R"({"set":{"m1.contours.0.isobands":"json:isobands/f4.json"},"x":69.5,"y":135})");
+  // the unused clips are gone
+  BOOST_CHECK_EQUAL(product["defs"]["layers"].size(), 1u);
+}

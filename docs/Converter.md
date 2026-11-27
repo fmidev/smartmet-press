@@ -63,6 +63,35 @@ The converter writes the blocks of docs/press-layers.md of smartmet-plugin-wms (
   least 4 layers) are instances of a `superblock`; the differing values are its parameters
   (`day`, `x`, `towns`, ... by the key, typed `int`, `number`, `string`, `bool`, `object` or
   `array`) with the first group's values as defaults. One-offs stay groups.
+- Runs of sibling layers (in any layers array, after the blocks above) that are copies of each
+  other over time steps and page positions are one `repeat` layer (press-layers.md 8.9): the
+  weekday headers of a segment, the per-day columns of a strip, the 2 x 2 Finland maps of four
+  days, a column of fixed symbols. A copy is one layer or a block of up to 16 consecutive layers
+  (the five town labels of one day), repeated at least twice. Copy *i* must be exactly what the
+  plugin makes of the first copy: every relative time inside it (`at`, timetext `day`/`hour`,
+  `condition.data`, table `times`, weathermap `times` and contour `at`, chart `period`) moved by
+  one time step, every page position (`x`/`y`, a leading `translate()` of `attributes.transform`,
+  tag `x`/`y` attributes, hand-placed pointgrid places, the image `clip`, the rectangle of a
+  `clip-path` of the defs) moved by one offset, and at most three other leaf values differing
+  (written as `copies[i].set`, keyed by the qid of the inner layer). The times are written as
+  `{days: [...], hour}` (one hour), `{from, every, count}` (equal steps) or a list, in the zone of
+  the first time (`localtime: "utc"`, `hour_tz`, else the product zone); copies of one time are
+  position-only (`count`). The offsets are a `grid` when they fit one (a row, a column or
+  `columns` x rows), else `copies[i].x`/`y`; scattered copies with overrides are folded only
+  over time steps, and copies of one time with more than one differing key are not folded. The
+  first copy keeps its layers and qids, the repeat is named after the common prefix of the copies'
+  qids (`segment_2_timetext_1_repeat`). The clip paths of the defs that the moved copies no longer
+  use are removed (one clip moves with its copy). The longest run wins; among equal ones, the one
+  with fewer overrides.
+  Folding is enabled by `data/converter/repeats.json` (`{"enabled": true, "exclude":
+  {"<product>": "<reason>"}}`; without the file nothing is folded). A product whose render
+  changes with the folding is listed in `exclude` and keeps its flat layers; its report says why.
+  The report lists `Repeat layers: N (folding M layers)`, the summary line `repeats` and
+  `repeat_layers`.
+  The folding was verified by rendering every product before and after it on the bench and
+  comparing the SVGs with `test/checks/svg_flat.py` of the WMS plugin (the drawn elements in
+  order with their page positions, inherited attributes, clip geometry and referenced paths, the
+  groups, translations, qids and ids normalised away).
 
 ## What is converted
 
@@ -668,7 +697,9 @@ that every handled keyword exists (`DaliTextTest`); the directive to condition t
 (dates, weekdays, run hours, switches, negations, conjunctions), the marker pairing, empty
 blocks, the winter hour idiom, hoisting and the settings file (`DaliConditionsTest`); the
 matplotlib figure box, chart margins and the chart table, the map box and the centres layer of
-`Extremes` (`DaliWriterTest`).
+`Extremes` (`DaliWriterTest`); the repeat folding: a row of weekday headers, blocks of two layers
+over 8 hour steps with an override, position-only copies, the exclusion, the 2 x 2 clipped maps of
+four days in drawing order (`DaliBlocksTest`).
 
 ## Golden check of tables, pointgrids, extremes and sun times
 

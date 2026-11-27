@@ -1186,7 +1186,14 @@ Json::Value NFmiDaliWriter::MakeProduct() const
 
   // Blocks and superblocks (weathermap, superblock), the files they need
   itsBlockResult = DaliBlocks::Result();
-  DaliBlocks::Convert(product, itsProductName, itsBlockResult, SymbolSets());
+  Json::Value repeats;
+  {
+    std::error_code ec;
+    const std::string file = itsDataDir + "/repeats.json";
+    if (std::filesystem::exists(file, ec))
+      repeats = DaliJson::ReadFile(file);
+  }
+  DaliBlocks::Convert(product, itsProductName, itsBlockResult, SymbolSets(), repeats);
   return product;
 }
 
@@ -1291,6 +1298,9 @@ std::string NFmiDaliWriter::MakeReport() const
       << " definitions; layers in the product " << itsBlockResult.layersBefore << " -> "
       << itsBlockResult.layersAfter << " (+ " << itsBlockResult.definitionLayers
       << " in the definitions)\n";
+  if (itsBlockResult.repeats > 0)
+    out << "- Repeat layers: " << itsBlockResult.repeats << " (folding "
+        << itsBlockResult.repeatLayers << " layers)\n";
   out << "- Converted layers: " << itsLayerCount
       << " (texts, time texts, images, tables, pointgrids, extremes, charts)\n";
   out << "- Objects the parser did not create: " << unknownObjects << "\n";
@@ -1511,6 +1521,11 @@ std::string NFmiDaliWriter::MakeReport() const
   summary["distinct"] = static_cast<Json::UInt64>(unhandledCounts.size());
   summary["unmapped"] = static_cast<Json::UInt64>(unmapped);
   summary["layers"] = static_cast<Json::UInt64>(itsLayerCount);
+  if (itsBlockResult.repeats > 0)
+  {
+    summary["repeats"] = static_cast<Json::UInt64>(itsBlockResult.repeats);
+    summary["repeat_layers"] = static_cast<Json::UInt64>(itsBlockResult.repeatLayers);
+  }
   Json::Value keywords(Json::objectValue);
   for (const auto& kv : unhandledCounts)
     keywords[kv.first] = static_cast<Json::UInt64>(kv.second);

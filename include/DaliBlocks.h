@@ -13,6 +13,7 @@
  *  - sibling groups of one structure (the same layers and values, apart from some leaf values)
  *    become instances of a `superblock` whose definition declares the differing values as
  *    parameters
+ *  - runs of sibling layers that are copies over times and positions become `repeat` layers
  *
  * The files the blocks name (symbols/<set>/mapping.json, superblocks/<name>.json) are returned.
  */
@@ -39,6 +40,8 @@ struct Result
   std::size_t layersBefore = 0;      // layers of the product before the pass
   std::size_t layersAfter = 0;       // layers of the product after it (instances count as one)
   std::size_t definitionLayers = 0;  // layers in the definition files
+  std::size_t repeats = 0;           // repeat layers made by ConvertRepeats
+  std::size_t repeatLayers = 0;      // the layers they replace (top level of the copies)
 };
 
 // Convert the views of the product in place. theProductName names the definition files
@@ -46,10 +49,19 @@ struct Result
 // theSymbolSets: the canonical symbol-set mappings of all products (data/converter/symbolsets.json,
 // set -> mapping). A table that differs from the canonical one of its set is not shared: it stays
 // in the cells, with a note. A set that is not listed is shared.
+//
+// theRepeats: data/converter/repeats.json, {"enabled": true, "exclude": {"<product>": "<reason>"}}.
+// Without it (or enabled false) nothing is folded; an excluded product gets a note.
 void Convert(Json::Value& theProduct,
              const std::string& theProductName,
              Result& theResult,
-             const Json::Value& theSymbolSets = Json::Value());
+             const Json::Value& theSymbolSets = Json::Value(),
+             const Json::Value& theRepeats = Json::Value());
+
+// Fold runs of sibling layers that are copies of each other (a time step, a page offset, at most
+// three differing leaves) into `repeat` layers (docs/press-layers.md 8.9), in every layers array
+// of the views. Clip paths of the defs that the folded copies no longer use are removed.
+void ConvertRepeats(Json::Value& theProduct, Result& theResult);
 
 // ---- pieces, public for the unit test ----
 

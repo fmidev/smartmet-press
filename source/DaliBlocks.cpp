@@ -995,7 +995,8 @@ void ConvertSuperBlocks(Json::Value& theLayers,
 void Convert(Json::Value& theProduct,
              const std::string& theProductName,
              Result& theResult,
-             const Json::Value& theSymbolSets)
+             const Json::Value& theSymbolSets,
+             const Json::Value& theRepeats)
 {
   gSymbolSets = theSymbolSets;
   if (!theProduct.isMember("views") || !theProduct["views"].isArray())
@@ -1009,6 +1010,16 @@ void Convert(Json::Value& theProduct,
     ConvertSunTimes(theProduct, view["layers"], theResult);
   for (auto& view : theProduct["views"])
     ConvertSuperBlocks(view["layers"], theProductName, theResult);
+
+  if (theRepeats.isObject() && theRepeats.get("enabled", false).asBool())
+  {
+    const auto& exclude = theRepeats["exclude"];
+    if (exclude.isObject() && exclude.isMember(theProductName))
+      theResult.notes.push_back("Repeated layers are not folded into repeat layers: " +
+                                exclude[theProductName].asString());
+    else
+      ConvertRepeats(theProduct, theResult);
+  }
 
   for (auto& view : theProduct["views"])
     theResult.layersAfter += CountLayers(view["layers"]);
