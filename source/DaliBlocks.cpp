@@ -1018,7 +1018,15 @@ void Convert(Json::Value& theProduct,
       theResult.notes.push_back("Repeated layers are not folded into repeat layers: " +
                                 exclude[theProductName].asString());
     else
-      ConvertRepeats(theProduct, theResult);
+    {
+      // data/converter/repeats.json "folds": {"<product>": ["<qid of a first copy>", ...]}
+      std::set<std::string> excluded;
+      const auto& folds = theRepeats["folds"];
+      if (folds.isObject() && folds[theProductName].isArray())
+        for (const auto& q : folds[theProductName])
+          excluded.insert(q.asString());
+      ConvertRepeats(theProduct, theResult, excluded);
+    }
   }
 
   for (auto& view : theProduct["views"])

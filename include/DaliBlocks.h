@@ -23,6 +23,7 @@
 
 #include <json/json.h>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -42,6 +43,8 @@ struct Result
   std::size_t definitionLayers = 0;  // layers in the definition files
   std::size_t repeats = 0;           // repeat layers made by ConvertRepeats
   std::size_t repeatLayers = 0;      // the layers they replace (top level of the copies)
+  std::vector<std::string>
+      scatteredFolds;  // the qids of the copies of each scattered fold, joined by ","
 };
 
 // Convert the views of the product in place. theProductName names the definition files
@@ -61,7 +64,15 @@ void Convert(Json::Value& theProduct,
 // Fold runs of sibling layers that are copies of each other (a time step, a page offset, at most
 // three differing leaves) into `repeat` layers (docs/press-layers.md 8.9), in every layers array
 // of the views. Clip paths of the defs that the folded copies no longer use are removed.
-void ConvertRepeats(Json::Value& theProduct, Result& theResult);
+// Diagnostics: why the given sibling layers are not copies of the first one in any mode (moved,
+// in place with time steps, plain); empty if they are
+std::string WhyNotRepeat(const Json::Value& theProduct, const Json::Value& theLayers);
+
+// theExcludedFolds: qids of layers that are not folded with scattered (not consecutive) copies,
+// neither as the first copy nor as another (the render changes)
+void ConvertRepeats(Json::Value& theProduct,
+                    Result& theResult,
+                    const std::set<std::string>& theExcludedFolds = {});
 
 // ---- pieces, public for the unit test ----
 

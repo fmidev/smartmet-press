@@ -414,7 +414,7 @@ BOOST_AUTO_TEST_CASE(position_only_copies_and_exclusion)
         {"qid":"s1","layer_type":"image","symbol":"dot","x":0,"y":0,"width":4,"height":4},
         {"qid":"s2","layer_type":"image","symbol":"dot","x":0,"y":20,"width":4,"height":4},
         {"qid":"s3","layer_type":"image","symbol":"dot","x":13,"y":7,"width":4,"height":4},
-        {"qid":"other","layer_type":"image","symbol":"x","x":0,"y":0,"width":4,"height":4}]}]})";
+        {"qid":"other","layer_type":"timetext","x":0,"y":0}]}]})";
   Json::Value product = parse(layers);
   DaliBlocks::Result result;
   DaliBlocks::Convert(product, "prod", result, Json::Value(), repeats());
@@ -494,11 +494,14 @@ BOOST_AUTO_TEST_CASE(moved_copies_must_move_everything)
    {"qid":"p_3","layer_type":"pointgrid","at":{"day":3},"locations":[{"longitude":25,"latitude":60}]}]}]})");
   DaliBlocks::Result result;
   DaliBlocks::ConvertRepeats(product, result);
-  for (const auto& layer : product["views"][0]["layers"])
-    BOOST_CHECK(layer["layer_type"].asString() != "repeat" ||
-                layer["layers"][0]["layer_type"].asString() == "timetext");
-  // the timetexts alone are not consecutive: nothing is folded
-  BOOST_CHECK_EQUAL(result.repeats, 0u);
+  // the copies are not moved: the timetext positions are set per copy, the pointgrid stays
+  BOOST_REQUIRE_EQUAL(result.repeats, 1u);
+  Json::StreamWriterBuilder w;
+  w["indentation"] = "";
+  const auto& r = product["views"][0]["layers"][0];
+  BOOST_CHECK(!r.isMember("grid"));
+  BOOST_CHECK_EQUAL(Json::writeString(w, r["copies"]),
+                    R"([{},{"set":{"t_1.x":70}},{"set":{"t_1.x":130}}])");
 
   // Circles move by cx/cy (a fold), paths do not (no fold)
   Json::Value circles = parse(R"({"views":[{"layers":[
@@ -514,5 +517,119 @@ BOOST_AUTO_TEST_CASE(moved_copies_must_move_everything)
    {"qid":"l_2","tag":"path","attributes":{"x":"20","d":"M0 0L5 5"}}]}]})");
   DaliBlocks::Result r3;
   DaliBlocks::ConvertRepeats(lines, r3);
-  BOOST_CHECK_EQUAL(r3.repeats, 0u);
+  // the path is not moved: its x is set per copy
+  BOOST_REQUIRE_EQUAL(r3.repeats, 1u);
+  BOOST_CHECK(!lines["views"][0]["layers"][0].isMember("grid"));
+  BOOST_CHECK_EQUAL(lines["views"][0]["layers"][0]["copies"][1]["set"]["l_1.attributes.x"].asString(), "20");
+}
+
+BOOST_AUTO_TEST_CASE(several_keys_and_nesting)
+{
+  // Images that differ in symbol, width and height: one repeat with three keys set per copy
+  Json::Value images = parse(R"({"views":[{"layers":[
+   {"qid":"i_1","layer_type":"image","symbol":"a","x":0,"y":0,"width":4,"height":4},
+   {"qid":"i_2","layer_type":"image","symbol":"b","x":0,"y":20,"width":5,"height":6},
+   {"qid":"i_3","layer_type":"image","symbol":"c","x":0,"y":40,"width":7,"height":8}]}]})");
+  DaliBlocks::Result r1;
+  DaliBlocks::ConvertRepeats(images, r1);
+  BOOST_REQUIRE_EQUAL(r1.repeats, 1u);
+  Json::StreamWriterBuilder b;
+  b["indentation"] = "";
+  BOOST_CHECK_EQUAL(Json::writeString(b, images["views"][0]["layers"][0]["copies"][2]),
+                    R"({"set":{"i_1.height":8,"i_1.symbol":"c","i_1.width":7}})");
+
+  // Columns of dots in groups 50 points apart: each column a repeat, the row a repeat of them
+  std::string layers;
+  for (int c = 0; c < 3; c++)
+  {
+    std::ostringstream g;
+    g << (c ? "," : "") << R"({"qid":"col_)" << c << R"(","layer_type":"group","layers":[)";
+    for (int r = 0; r < 4; r++)
+      g << (r ? "," : "") << R"({"qid":"d_)" << c << "_" << r
+        << R"(","layer_type":"image","symbol":"dot","width":4,"height":4,"x":)" << 50 * c
+        << R"(,"y":)" << 10 * r << "}";
+    g << "]}";
+    layers += g.str();
+  }
+  Json::Value product = parse(R"({"views":[{"layers":[)" + layers + "]}]}");
+  DaliBlocks::Result r2;
+  DaliBlocks::ConvertRepeats(product, r2);
+  const auto& outer = product["views"][0]["layers"];
+  BOOST_REQUIRE_EQUAL(outer.size(), 1u);
+  BOOST_CHECK_EQUAL(outer[0]["layer_type"].asString(), "repeat");
+  BOOST_CHECK_EQUAL(outer[0]["count"].asInt(), 3);
+  BOOST_CHECK_EQUAL(Json::writeString(b, outer[0]["grid"]), R"({"dx":50})");
+  const auto& inner = outer[0]["layers"][0]["layers"][0];
+  BOOST_CHECK_EQUAL(inner["layer_type"].asString(), "repeat");
+  BOOST_CHECK_EQUAL(inner["count"].asInt(), 4);
+  BOOST_CHECK_EQUAL(Json::writeString(b, inner["grid"]), R"({"columns":1,"dy":10})");
+}
+
+BOOST_AUTO_TEST_CASE(scattered_copies)
+{
+  // Copies that are not consecutive: the repeat takes the place of the first one
+  Json::Value product = parse(R"({"views":[{"layers":[
+   {"qid":"a_1","layer_type":"image","symbol":"s","x":0,"y":0,"width":4,"height":4},
+   {"qid":"other","layer_type":"timetext","x":50,"y":50},
+   {"qid":"a_2","layer_type":"image","symbol":"s","x":100,"y":0,"width":4,"height":4}]}]})");
+  DaliBlocks::Result r1;
+  DaliBlocks::ConvertRepeats(product, r1);
+  const auto& layers = product["views"][0]["layers"];
+  BOOST_REQUIRE_EQUAL(layers.size(), 2u);
+  BOOST_CHECK_EQUAL(layers[0]["layer_type"].asString(), "repeat");
+  BOOST_CHECK_EQUAL(layers[1]["qid"].asString(), "other");
+  // a layer listed as changing the render is not folded with scattered copies
+  Json::Value again = parse(R"({"views":[{"layers":[
+   {"qid":"a_1","layer_type":"image","symbol":"s","x":0,"y":0,"width":4,"height":4},
+   {"qid":"other","layer_type":"timetext","x":50,"y":50},
+   {"qid":"a_2","layer_type":"image","symbol":"s","x":100,"y":0,"width":4,"height":4}]}]})");
+  DaliBlocks::Result r2;
+  DaliBlocks::ConvertRepeats(again, r2, {"a_2"});
+  BOOST_CHECK_EQUAL(r2.repeats, 0u);
+}
+
+BOOST_AUTO_TEST_CASE(structure_sets_and_plain_copies)
+{
+  Json::StreamWriterBuilder b;
+  b["indentation"] = "";
+  // A tags array of another size is set as a whole
+  Json::Value tags = parse(R"x({"views":[{"layers":[
+   {"qid":"t_1","tag":"g","attributes":{"transform":"translate(0,0)"},"tags":[{"tag":"text","cdata":"A"}]},
+   {"qid":"t_2","tag":"g","attributes":{"transform":"translate(0,20)"},"tags":[{"tag":"text","cdata":"B"},{"tag":"text","cdata":"C"}]}]}]})x");
+  DaliBlocks::Result r1;
+  DaliBlocks::ConvertRepeats(tags, r1);
+  BOOST_REQUIRE_EQUAL(r1.repeats, 1u);
+  BOOST_CHECK_EQUAL(Json::writeString(b, tags["views"][0]["layers"][0]["copies"][1]["set"]),
+                    R"({"t_1.tags":[{"cdata":"B","tag":"text"},{"cdata":"C","tag":"text"}]})");
+
+  // Times in different zones: no time step, the times are set (plain)
+  Json::Value plain = parse(R"({"views":[{"layers":[
+   {"qid":"a_1","layer_type":"timetext","x":0,"day":1,"hour":12,"hour_tz":"UTC"},
+   {"qid":"a_2","layer_type":"timetext","x":0,"day":2,"hour":15,"hour_tz":"Europe/Helsinki"}]}]})");
+  DaliBlocks::Result r2;
+  DaliBlocks::ConvertRepeats(plain, r2);
+  BOOST_REQUIRE_EQUAL(r2.repeats, 1u);
+  const auto& r = plain["views"][0]["layers"][0];
+  BOOST_CHECK_EQUAL(r["count"].asInt(), 2);
+  BOOST_CHECK_EQUAL(r["copies"][1]["set"]["a_1.day"].asInt(), 2);
+
+  // The reason why layers are not one repeat
+  Json::Value why = parse(R"([{"qid":"x","layer_type":"image","a":1},{"qid":"y","layer_type":"image","b":1}])");
+  BOOST_CHECK(DaliBlocks::WhyNotRepeat(Json::Value(), why).find("the keys of the layer differ") !=
+              std::string::npos);
+}
+
+BOOST_AUTO_TEST_CASE(missing_keys_with_a_default)
+{
+  // A condition only on the second copy: the first gets "condition": {} (always holds)
+  Json::Value product = parse(R"({"views":[{"layers":[
+   {"qid":"a_1","layer_type":"image","symbol":"s","x":0,"y":0,"width":4,"height":4},
+   {"qid":"a_2","layer_type":"image","symbol":"s","x":0,"y":20,"width":4,"height":4,
+    "condition":{"switch":"summer"}}]}]})");
+  DaliBlocks::Result r;
+  DaliBlocks::ConvertRepeats(product, r);
+  BOOST_REQUIRE_EQUAL(r.repeats, 1u);
+  const auto& rep = product["views"][0]["layers"][0];
+  BOOST_CHECK(rep["layers"][0]["condition"].isObject() && rep["layers"][0]["condition"].empty());
+  BOOST_CHECK_EQUAL(rep["copies"][1]["set"]["a_1.condition"]["switch"].asString(), "summer");
 }

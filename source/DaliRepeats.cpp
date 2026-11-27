@@ -13,6 +13,7 @@
 // ======================================================================
 
 #include "DaliBlocks.h"
+#include <algorithm>
 #include <cmath>
 #include <optional>
 #include <set>
@@ -23,7 +24,7 @@ namespace DaliBlocks
 namespace
 {
 const std::size_t MaxPeriod = 16;  // the most layers in one copy
-const std::size_t MaxVarying = 3;  // the most leaves set per copy
+const std::size_t MaxVarying = 8;  // the most leaves set over the copies
 const double Tol = 0.005;          // position tolerance in points
 const std::string Mark = "\x01pos";
 const std::string QidMark = "\x01qid";
@@ -161,10 +162,28 @@ bool ShiftLayer(Json::Value& theLayer, int theHours, int theDays)
   if (!theLayer.isObject())
     return true;
   const auto type = KindOf(theLayer);
-  if (type == "repeat")
-    return false;
   if (theLayer.isMember("time") && theHours != 0)
     return false;
+  // An inner repeat (nesting): its times entries move in their own convention, its layers below
+  if (type == "repeat" && Has(theLayer, "times", Json::arrayValue))
+    for (auto& entry : theLayer["times"])
+    {
+      if (!entry.isObject())
+        continue;
+      if (Has(entry, "from", Json::objectValue))
+        ShiftDayHour(entry["from"], theHours);
+      else if (Has(entry, "days", Json::arrayValue))
+      {
+        const long total = IntKey(entry, "hour", 12) + static_cast<long>(theHours);
+        const int carry = FloorDiv(total, 24);
+        for (auto& d : entry["days"])
+          if (d.isInt())
+            d = d.asInt() + carry;
+        entry["hour"] = static_cast<int>(total - 24L * carry);
+      }
+      else
+        ShiftDayHour(entry, theHours);
+    }
   // The plugin writes the default times out before the shift (a key left out here when it keeps
   // its default value, as in ShiftDayHour)
   if ((type == "pointgrid" || type == "extreme" || type == "centres") && !theLayer.isMember("at") &&
@@ -508,7 +527,8 @@ void MarkLayer(Json::Value& theLayer,
     if (TakePair(theLayer, thePositions))
     {
       positioned = true;
-      own = (type == "group" || type == "weathermap" || type == "superblock" || type == "table");
+      own = (type == "group" || type == "weathermap" || type == "superblock" || type == "table" ||
+             type == "repeat");
     }
     else if (Has(theLayer, "attributes", Json::objectValue) &&
              TakeTranslate(theLayer["attributes"], thePositions))
@@ -516,11 +536,20 @@ void MarkLayer(Json::Value& theLayer,
     else if (type == "tag" && Has(theLayer, "attributes", Json::objectValue))
       TakeTagAttributes(theLayer["attributes"], thePositions);
     // Layers drawn through a projection in the coordinates of the repeat do not move with it
-    static const std::set<std::string> movable = {
-        "group", "tag", "timetext", "image", "textblock", "table", "extreme", "chart", "pointgrid"};
+    static const std::set<std::string> movable = {"group",
+                                                  "tag",
+                                                  "timetext",
+                                                  "image",
+                                                  "textblock",
+                                                  "table",
+                                                  "extreme",
+                                                  "chart",
+                                                  "pointgrid",
+                                                  "repeat"};
     if (!positioned && movable.count(type) == 0)
       thePositions.fixed = true;  // weathermap, superblock without x/y, centres, maps, ...
-    if (own && (type == "group" || type == "weathermap" || type == "superblock"))
+    if (own &&
+        (type == "group" || type == "weathermap" || type == "superblock" || type == "repeat"))
       translated = true;
     if (!own)
     {
@@ -578,12 +607,68 @@ bool ContainsMark(const Json::Value& theJson)
 }
 
 // The differing leaves of a and b; false if they differ in structure
+std::string Join(const Path& thePath);
+
+// A mark of a position, a clip or a fixed place (not a qid mark) somewhere in the value
+bool ContainsPositionMark(const Json::Value& theJson)
+{
+  if (theJson.isString())
+  {
+    const auto s = theJson.asString();
+    return !s.empty() && s[0] == '\x01' && s != QidMark;
+  }
+  if (theJson.isObject() || theJson.isArray())
+    for (auto it = theJson.begin(); it != theJson.end(); ++it)
+      if (ContainsPositionMark(*it))
+        return true;
+  return false;
+}
+
+// A repeat layer in the value: its sets name its own inner qids, which a value of another copy
+// does not have
+bool ContainsRepeat(const Json::Value& theJson)
+{
+  if (theJson.isObject() && Has(theJson, "layer_type", Json::stringValue) &&
+      theJson["layer_type"].asString() == "repeat")
+    return true;
+  if (theJson.isObject() || theJson.isArray())
+    for (auto it = theJson.begin(); it != theJson.end(); ++it)
+      if (ContainsRepeat(*it))
+        return true;
+  return false;
+}
+
+// The detail of the last structural difference Diff could not handle (diagnostics)
+std::string gDiffWhy;
+
+// A value of different structure in the copy (other keys, another array size or type) is
+// replaced as a whole: the path of the value in the first copy. Not for the layer itself and not
+// for values with positions that move with the copy.
+bool Replace(const Json::Value& a,
+             const Json::Value& b,
+             Path& thePath,
+             std::vector<Path>& theOut,
+             const std::string& theWhat)
+{
+  if (thePath.size() < 2 || ContainsPositionMark(a) || ContainsPositionMark(b) ||
+      ContainsRepeat(a) || ContainsRepeat(b) ||
+      std::find(thePath.begin(), thePath.end(), "copies") != thePath.end())
+  {
+    gDiffWhy =
+        (thePath.size() < 2 ? "the keys of the layer differ" : theWhat + " at " + Join(thePath));
+    return false;
+  }
+  theOut.push_back(thePath);
+  return true;
+}
+
+// The differing leaves of a and b; false if they differ in a way a set cannot express
 bool Diff(const Json::Value& a, const Json::Value& b, Path& thePath, std::vector<Path>& theOut)
 {
   if (a.isObject() && b.isObject())
   {
     if (a.getMemberNames() != b.getMemberNames())
-      return false;
+      return Replace(a, b, thePath, theOut, "other keys");
     for (const auto& name : a.getMemberNames())
     {
       thePath.push_back(name);
@@ -597,7 +682,7 @@ bool Diff(const Json::Value& a, const Json::Value& b, Path& thePath, std::vector
   if (a.isArray() && b.isArray())
   {
     if (a.size() != b.size())
-      return false;
+      return Replace(a, b, thePath, theOut, "another array size");
     for (Json::ArrayIndex i = 0; i < a.size(); i++)
     {
       thePath.push_back(std::to_string(i));
@@ -609,14 +694,17 @@ bool Diff(const Json::Value& a, const Json::Value& b, Path& thePath, std::vector
     return true;
   }
   if (a.isObject() || a.isArray() || b.isObject() || b.isArray())
-    return false;
+    return Replace(a, b, thePath, theOut, "another type");
   if (a == b)
     return true;
   // numbers of different JSON types (1 and 1.0)
   if (a.isNumeric() && b.isNumeric() && a.asDouble() == b.asDouble())
     return true;
   if (ContainsMark(a) || ContainsMark(b))
-    return false;  // a position or a clip that does not move with the copy
+  {
+    gDiffWhy = "a position or clip that does not move with the copy at " + Join(thePath);
+    return false;
+  }
   theOut.push_back(thePath);
   return true;
 }
@@ -676,6 +764,83 @@ const Json::Value& At(const Json::Value& theBlock, const Path& thePath)
   return *json;
 }
 
+// Many differing values under one container (the places of 78 stations) are set as the container:
+// the differing paths are merged into their common ancestors until at most MaxVarying remain. An
+// ancestor is used only below the layer itself and when it holds no positions that move.
+void Collapse(std::vector<Path>& theDiffs,
+              const Json::Value& theExpected,
+              const Json::Value& theActual)
+{
+  std::set<Path> unusable;
+  while (true)
+  {
+    std::set<Path> distinct(theDiffs.begin(), theDiffs.end());
+    if (distinct.size() <= MaxVarying)
+      break;
+    std::map<Path, std::size_t> parents;
+    for (const auto& d : distinct)
+      if (d.size() > 2)
+        parents[Path(d.begin(), d.end() - 1)]++;
+    const Path* best = nullptr;
+    std::size_t most = 1;
+    for (const auto& kv : parents)
+      if (kv.second > most && unusable.count(kv.first) == 0)
+      {
+        best = &kv.first;
+        most = kv.second;
+      }
+    if (!best)
+    {
+      // no siblings left to merge: go one level up for the deepest paths
+      bool moved = false;
+      std::size_t deepest = 0;
+      for (const auto& d : distinct)
+        deepest = std::max(deepest, d.size());
+      if (deepest <= 2)
+        break;
+      for (auto& d : theDiffs)
+        if (d.size() == deepest)
+        {
+          Path up(d.begin(), d.end() - 1);
+          if (ContainsPositionMark(At(theExpected, up)) ||
+              ContainsPositionMark(At(theActual, up)) || ContainsRepeat(At(theExpected, up)) ||
+              ContainsRepeat(At(theActual, up)) ||
+              std::find(up.begin(), up.end(), "copies") != up.end())
+            continue;
+          d = up;
+          moved = true;
+        }
+      if (!moved)
+        break;
+      continue;
+    }
+    const Path prefix = *best;
+    if (ContainsPositionMark(At(theExpected, prefix)) ||
+        ContainsPositionMark(At(theActual, prefix)) || ContainsRepeat(At(theExpected, prefix)) ||
+        ContainsRepeat(At(theActual, prefix)) ||
+        std::find(prefix.begin(), prefix.end(), "copies") != prefix.end())
+    {
+      unusable.insert(prefix);
+      continue;
+    }
+    std::vector<Path> out;
+    for (const auto& d : theDiffs)
+    {
+      if (d.size() > prefix.size() && std::equal(prefix.begin(), prefix.end(), d.begin()))
+        out.push_back(prefix);
+      else
+        out.push_back(d);
+    }
+    theDiffs = out;
+  }
+  std::set<Path> seen;
+  std::vector<Path> unique;
+  for (const auto& d : theDiffs)
+    if (seen.insert(d).second)
+      unique.push_back(d);
+  theDiffs = unique;
+}
+
 // ----------------------------------------------------------------------
 // candidates
 // ----------------------------------------------------------------------
@@ -695,6 +860,8 @@ struct Candidate
   std::size_t start = 0;
   std::size_t period = 0;
   bool timed = false;
+  bool translate = true;               // the copies are placed by x/y (else every position is set)
+  std::vector<std::size_t> scattered;  // the indices of the copies when they are not consecutive
   std::vector<Copy> copies;
   std::set<std::string> varying;  // set keys
   std::size_t covered() const { return period * copies.size(); }
@@ -716,48 +883,179 @@ std::optional<Time> BlockTime(const Json::Value& theBlock)
   return {};
 }
 
+// The qids the sets of an enclosing repeat name: such layers must stay as they are
+std::set<std::string> gProtected;
+// The qids that are not folded with scattered copies (data/converter/repeats.json "folds")
+std::set<std::string> gExcludedFolds;
+
+bool Contains(const Json::Value& theLayer, const std::set<std::string>& theQids)
+{
+  if (!theLayer.isObject())
+    return false;
+  if (Has(theLayer, "qid", Json::stringValue) && theQids.count(theLayer["qid"].asString()) > 0)
+    return true;
+  if (Has(theLayer, "layers", Json::arrayValue))
+    for (const auto& layer : theLayer["layers"])
+      if (Contains(layer, theQids))
+        return true;
+  return false;
+}
+
 bool Foldable(const Json::Value& theLayer)
 {
   if (!theLayer.isObject())
     return false;
-  const auto type = KindOf(theLayer);
-  return type != "repeat";
+  return gProtected.empty() || !Contains(theLayer, gProtected);
 }
 
 // Block j as a copy of block 0, or nothing
+// Only the qids of the layers (not compared)
+void MarkQids(Json::Value& theLayer)
+{
+  if (!theLayer.isObject())
+    return;
+  if (theLayer.isMember("qid"))
+    theLayer["qid"] = QidMark;
+  if (Has(theLayer, "layers", Json::arrayValue))
+    for (auto& layer : theLayer["layers"])
+      MarkQids(layer);
+}
+
+// theTranslate: positions move with the copy (x/y of the copy); else no copy is moved and every
+// differing value, positions included, is a set (content a translation cannot move: projected
+// places, maps, path data)
+// The product language (the default of a layer language)
+std::string gLanguage;
+
+// The value a missing key of a layer means, or null if it has none that can be written
+Json::Value DefaultOf(const Json::Value& theLayer, const std::string& theKey)
+{
+  const auto type = KindOf(theLayer);
+  if (theKey == "condition" || (theKey == "settings" && type == "superblock"))
+    return Json::Value(Json::objectValue);  // {} always holds / the definition defaults
+  if (type == "timetext" && theKey == "day")
+    return 0;
+  if (type == "timetext" && theKey == "hour")
+    return 12;
+  if (theKey == "language" && !gLanguage.empty())
+    return gLanguage;
+  return Json::Value();
+}
+
+// A key one of the top level layers of the copies has and the other not is written out in the
+// other with the value its absence means (the first copy then gets it written, see MakeRepeat)
+void FillDefaults(Json::Value& theExpected, Json::Value& theActual)
+{
+  if (!theExpected.isArray() || !theActual.isArray() || theExpected.size() != theActual.size())
+    return;
+  for (Json::ArrayIndex i = 0; i < theExpected.size(); i++)
+  {
+    auto& a = theExpected[i];
+    auto& b = theActual[i];
+    if (!a.isObject() || !b.isObject() || KindOf(a) != KindOf(b))
+      continue;
+    for (auto* from : {&a, &b})
+    {
+      auto* to = (from == &a ? &b : &a);
+      for (const auto& key : from->getMemberNames())
+        if (!to->isMember(key))
+        {
+          const auto value = DefaultOf(*to, key);
+          if (!value.isNull())
+            (*to)[key] = value;
+        }
+    }
+  }
+}
+
+// The keys a set names in the first copy that the first copy lacks: written with their default
+void WriteDefaults(Json::Value& theBlock, const std::map<std::string, Json::Value>& theSets)
+{
+  for (auto& layer : theBlock)
+  {
+    if (!Has(layer, "qid", Json::stringValue))
+      continue;
+    const auto prefix = layer["qid"].asString() + ".";
+    for (const auto& kv : theSets)
+      if (kv.first.rfind(prefix, 0) == 0)
+      {
+        const auto key = kv.first.substr(prefix.size());
+        if (key.find('.') == std::string::npos && !layer.isMember(key))
+        {
+          const auto value = DefaultOf(layer, key);
+          if (!value.isNull())
+            layer[key] = value;
+        }
+      }
+  }
+}
+
+// Why the last MatchCopy failed (diagnostics)
+std::string gWhy;
+std::optional<Copy> Why(const std::string& theReason)
+{
+  gWhy = theReason;
+  return {};
+}
+
 std::optional<Copy> MatchCopy(const Json::Value& theFirst,
                               const Json::Value& theBlock,
                               const Clips& theClips,
                               bool theTimed,
-                              const Time& theFirstTime)
+                              const Time& theFirstTime,
+                              bool theTranslate = true,
+                              bool thePlain = false)
 {
   Copy copy;
-  if (theTimed)
+  if (thePlain)
+    ;  // every difference, the times too, is a set
+  else if (theTimed)
   {
     const auto t = BlockTime(theBlock);
     if (!t || t->zone != theFirstTime.zone)
-      return {};
+      return Why("the copies have different time zones or one has no time");
     copy.time = *t;
     copy.hours = 24 * (t->day - theFirstTime.day) + (t->hour - theFirstTime.hour);
     copy.days = t->day - theFirstTime.day;
   }
   else if (BlockTime(theBlock))
-    return {};
+    return Why("a copy has a time and the first not");
 
   Json::Value expected = theFirst;
   for (auto& layer : expected)
     if (!ShiftLayer(layer, copy.hours, copy.days))
-      return {};
+      return Why("an absolute time or a repeat with an absolute time differs");
 
   Positions pa;
   Positions pb;
   Json::Value actual = theBlock;
+  FillDefaults(expected, actual);
+  if (!theTranslate)
+  {
+    for (auto& layer : expected)
+      MarkQids(layer);
+    for (auto& layer : actual)
+      MarkQids(layer);
+    Path path;
+    std::vector<Path> diffs;
+    if (!Diff(expected, actual, path, diffs))
+      return Why("the copies differ in a way a set cannot express: " + gDiffWhy);
+    Collapse(diffs, expected, actual);
+    for (const auto& d : diffs)
+    {
+      const auto key = SetKey(theFirst, d);
+      if (key.empty())
+        return Why("a differing value is in a layer without a qid or under a key with a dot");
+      copy.sets[key] = At(theBlock, d);
+    }
+    return copy;
+  }
   for (auto& layer : expected)
     MarkLayer(layer, true, theClips, pa);
   for (auto& layer : actual)
     MarkLayer(layer, true, theClips, pb);
   if (pa.points.size() != pb.points.size())
-    return {};
+    return Why("the copies have different numbers of positions");
   if (!pa.points.empty())
   {
     copy.dx = pb.points[0].first - pa.points[0].first;
@@ -765,27 +1063,29 @@ std::optional<Copy> MatchCopy(const Json::Value& theFirst,
     for (std::size_t i = 1; i < pa.points.size(); i++)
       if (std::fabs(pb.points[i].first - pa.points[i].first - copy.dx) > Tol ||
           std::fabs(pb.points[i].second - pa.points[i].second - copy.dy) > Tol)
-        return {};
+        return Why("the positions of a copy do not move by one offset");
   }
 
   // A moved copy must move all of its drawing
   const bool moved = (copy.dx != 0 || copy.dy != 0);
   if (moved && (pa.fixed || pb.fixed))
-    return {};
+    return Why("moved content that a translation cannot move");
 
   Path path;
   std::vector<Path> diffs;
   if (!Diff(expected, actual, path, diffs))
-    return {};
+    return Why("the copies differ in a way a set cannot express: " + gDiffWhy);
+  Collapse(diffs, expected, actual);
   if (moved)
     for (const auto& d : diffs)
       if (d.back() == "d" || d.back() == "points")
-        return {};
+        return Why("path data differs in a moved copy");
   for (const auto& d : diffs)
   {
     const auto key = SetKey(theFirst, d);
     if (key.empty() || d.back() == "transform")
-      return {};
+      return Why(
+          "a differing value is in a layer without a qid, under a key with a dot, or a transform");
     copy.sets[key] = At(theBlock, d);
   }
   return copy;
@@ -794,11 +1094,14 @@ std::optional<Copy> MatchCopy(const Json::Value& theFirst,
 Candidate Find(const Json::Value& theLayers,
                std::size_t theStart,
                std::size_t thePeriod,
-               const Clips& theClips)
+               const Clips& theClips,
+               bool theTranslate,
+               bool thePlain = false)
 {
   Candidate c;
   c.start = theStart;
   c.period = thePeriod;
+  c.translate = theTranslate;
   const auto n = theLayers.size();
   if (theStart + 2 * thePeriod > n)
     return c;
@@ -808,7 +1111,7 @@ Candidate Find(const Json::Value& theLayers,
 
   const auto first = Block(theLayers, theStart, thePeriod);
   const auto t0 = BlockTime(first);
-  c.timed = t0.has_value();
+  c.timed = t0.has_value() && !thePlain;
   Copy copy0;
   if (t0)
     copy0.time = *t0;
@@ -821,8 +1124,13 @@ Candidate Find(const Json::Value& theLayers,
       foldable = foldable && Foldable(theLayers[static_cast<Json::ArrayIndex>(s + i)]);
     if (!foldable)
       break;
-    auto copy =
-        MatchCopy(first, Block(theLayers, s, thePeriod), theClips, c.timed, t0 ? *t0 : Time());
+    auto copy = MatchCopy(first,
+                          Block(theLayers, s, thePeriod),
+                          theClips,
+                          c.timed,
+                          t0 ? *t0 : Time(),
+                          theTranslate,
+                          thePlain);
     if (!copy)
       break;
     auto varying = c.varying;
@@ -832,6 +1140,55 @@ Candidate Find(const Json::Value& theLayers,
       break;
     c.varying = varying;
     c.copies.push_back(*copy);
+  }
+  return c;
+}
+
+// The later siblings (not consecutive) that are copies of the layer at theStart
+Candidate FindScattered(const Json::Value& theLayers,
+                        std::size_t theStart,
+                        const std::vector<bool>& theUsed,
+                        const Clips& theClips,
+                        bool theTranslate,
+                        bool thePlain = false)
+{
+  Candidate c;
+  c.start = theStart;
+  c.period = 1;
+  c.translate = theTranslate;
+  if (!Foldable(theLayers[static_cast<Json::ArrayIndex>(theStart)]) ||
+      Contains(theLayers[static_cast<Json::ArrayIndex>(theStart)], gExcludedFolds))
+    return c;
+  const auto first = Block(theLayers, theStart, 1);
+  const auto t0 = BlockTime(first);
+  c.timed = t0.has_value() && !thePlain;
+  Copy copy0;
+  if (t0)
+    copy0.time = *t0;
+  c.copies.push_back(copy0);
+  c.scattered.push_back(theStart);
+  for (std::size_t s = theStart + 1; s < theLayers.size(); s++)
+  {
+    if (theUsed[s] || !Foldable(theLayers[static_cast<Json::ArrayIndex>(s)]) ||
+        Contains(theLayers[static_cast<Json::ArrayIndex>(s)], gExcludedFolds))
+      continue;
+    auto copy = MatchCopy(first,
+                          Block(theLayers, s, 1),
+                          theClips,
+                          c.timed,
+                          t0 ? *t0 : Time(),
+                          theTranslate,
+                          thePlain);
+    if (!copy)
+      continue;
+    auto varying = c.varying;
+    for (const auto& kv : copy->sets)
+      varying.insert(kv.first);
+    if (varying.size() > MaxVarying)
+      continue;
+    c.varying = varying;
+    c.copies.push_back(*copy);
+    c.scattered.push_back(s);
   }
   return c;
 }
@@ -992,6 +1349,17 @@ std::string RepeatQid(const Json::Value& theLayers,
   return name;
 }
 
+bool FoldLevel(Json::Value& theLayers,
+               const Clips& theClips,
+               std::set<std::string>& theQids,
+               Result& theResult);
+bool FoldScattered(Json::Value& theLayers,
+                   const Clips& theClips,
+                   std::set<std::string>& theQids,
+                   Result& theResult);
+
+// The layers inside the layers first, then this level again and again: copies that are repeats
+// themselves (a row of columns) become nested repeats
 void Fold(Json::Value& theLayers,
           const Clips& theClips,
           std::set<std::string>& theQids,
@@ -999,62 +1367,191 @@ void Fold(Json::Value& theLayers,
 {
   if (!theLayers.isArray())
     return;
+  for (auto& layer : theLayers)
+    if (layer.isObject() && KindOf(layer) != "repeat" && Has(layer, "layers", Json::arrayValue))
+      Fold(layer["layers"], theClips, theQids, theResult);
+  for (int pass = 0; pass < 4 && FoldLevel(theLayers, theClips, theQids, theResult); pass++)
+  {
+  }
+  if (FoldScattered(theLayers, theClips, theQids, theResult))
+    for (int pass = 0; pass < 4 && FoldLevel(theLayers, theClips, theQids, theResult); pass++)
+    {
+    }
+  // The copies of a repeat may repeat inside (the town labels of one day): nested repeats
+  for (auto& layer : theLayers)
+    if (layer.isObject() && KindOf(layer) == "repeat" && Has(layer, "layers", Json::arrayValue))
+    {
+      // the layers the sets of this repeat name stay
+      const auto saved = gProtected;
+      if (Has(layer, "copies", Json::arrayValue))
+        for (const auto& copy : layer["copies"])
+          if (Has(copy, "set", Json::objectValue))
+            for (const auto& key : copy["set"].getMemberNames())
+              gProtected.insert(key.substr(0, key.find('.')));
+      Fold(layer["layers"], theClips, theQids, theResult);
+      gProtected = saved;
+    }
+}
+
+// The candidate cut to the longest acceptable run, with its grid (null: per copy x/y), or none
+std::size_t NestedCopies(const Json::Value& theLayer);
+
+std::optional<std::pair<Candidate, std::optional<Json::Value>>> Accept(const Candidate& theFound,
+                                                                       const Json::Value& theLayers)
+{
+  if (theFound.copies.size() < 2)
+    return {};
+  for (std::size_t k = theFound.copies.size(); k >= 2; k--)
+  {
+    auto c = theFound;
+    c.copies.resize(k);
+    if (!c.scattered.empty())
+      c.scattered.resize(k);
+    // copies that differ in nothing are not a repeat; copies of one time are position-only
+    bool moves = false;
+    bool steps = false;
+    bool sets = false;
+    for (const auto& copy : c.copies)
+    {
+      steps = steps || copy.hours != 0 || copy.days != 0;
+      moves = moves || copy.dx != 0 || copy.dy != 0;
+      sets = sets || !copy.sets.empty();
+    }
+    if (!moves && !steps && !sets)
+      continue;
+    c.timed = c.timed && steps;
+    // the copies of the nested repeats inside, also those of the enclosing repeats being folded
+    // later, stay within the limit of the plugin (a margin for the enclosing levels)
+    std::size_t inner = 1;
+    for (std::size_t i = 0; i < c.period; i++)
+      inner = std::max(inner, NestedCopies(theLayers[static_cast<Json::ArrayIndex>(c.start + i)]));
+    if (k * inner > 1000)
+      continue;
+    Json::Value grid;
+    const bool regular = FitGrid(c.copies, grid);
+    return std::make_pair(c, regular ? std::optional<Json::Value>(grid) : std::nullopt);
+  }
+  return {};
+}
+
+// The most copies a layer makes with its nested repeats (the plugin allows 1000 in all)
+std::size_t NestedCopies(const Json::Value& theLayer)
+{
+  if (!theLayer.isObject())
+    return 1;
+  std::size_t inner = 1;
+  if (Has(theLayer, "layers", Json::arrayValue))
+    for (const auto& layer : theLayer["layers"])
+      inner = std::max(inner, NestedCopies(layer));
+  if (KindOf(theLayer) != "repeat")
+    return inner;
+  std::size_t count = 1;
+  if (Has(theLayer, "times", Json::arrayValue))
+  {
+    count = 0;
+    for (const auto& e : theLayer["times"])
+    {
+      if (Has(e, "days", Json::arrayValue))
+        count += e["days"].size();
+      else if (Has(e, "count", Json::intValue) || Has(e, "count", Json::uintValue))
+        count += e["count"].asUInt();
+      else
+        count += 1;
+    }
+  }
+  else if (theLayer.isMember("count"))
+    count = theLayer["count"].asUInt();
+  return count * inner;
+}
+
+std::size_t SetCount(const Candidate& theCandidate)
+{
+  std::size_t n = 0;
+  for (const auto& copy : theCandidate.copies)
+    n += copy.sets.size();
+  return n;
+}
+
+using Choice = std::optional<std::pair<Candidate, std::optional<Json::Value>>>;
+
+// The more layers, then the fewer sets
+void Prefer(Choice& theBest, Choice theCandidate)
+{
+  if (!theCandidate)
+    return;
+  if (!theBest || theCandidate->first.covered() > theBest->first.covered() ||
+      (theCandidate->first.covered() == theBest->first.covered() &&
+       SetCount(theCandidate->first) < SetCount(theBest->first)))
+    theBest = std::move(theCandidate);
+}
+
+Json::Value MakeRepeat(const Json::Value& theLayers,
+                       const Candidate& c,
+                       const std::optional<Json::Value>& theGrid,
+                       std::set<std::string>& theQids)
+{
+  Json::Value repeat(Json::objectValue);
+  repeat["qid"] = RepeatQid(theLayers, c, theQids);
+  repeat["layer_type"] = "repeat";
+  if (c.timed)
+    repeat["times"] = TimesOf(c.copies, c.copies[0].time.zone);
+  else
+    repeat["count"] = static_cast<Json::UInt>(c.copies.size());
+  if (theGrid && !theGrid->isNull())
+    repeat["grid"] = *theGrid;
+  auto layers = Block(theLayers, c.start, c.period);
+  for (const auto& copy : c.copies)
+    WriteDefaults(layers, copy.sets);
+  Json::Value copies(Json::arrayValue);
+  std::size_t last = 0;
+  for (std::size_t j = 0; j < c.copies.size(); j++)
+  {
+    Json::Value entry(Json::objectValue);
+    if (!theGrid)
+    {
+      if (c.copies[j].dx != 0)
+        entry["x"] = Rounded4(c.copies[j].dx);
+      if (c.copies[j].dy != 0)
+        entry["y"] = Rounded4(c.copies[j].dy);
+    }
+    if (!c.copies[j].sets.empty())
+    {
+      Json::Value set(Json::objectValue);
+      for (const auto& kv : c.copies[j].sets)
+        set[kv.first] = kv.second;
+      entry["set"] = set;
+    }
+    if (!entry.empty())
+      last = j + 1;
+    copies.append(entry);
+  }
+  if (last > 0)
+  {
+    copies.resize(static_cast<Json::ArrayIndex>(last));
+    repeat["copies"] = copies;
+  }
+  repeat["layers"] = layers;
+  return repeat;
+}
+
+bool FoldLevel(Json::Value& theLayers,
+               const Clips& theClips,
+               std::set<std::string>& theQids,
+               Result& theResult)
+{
+  const auto before = theResult.repeats;
 
   Json::Value out(Json::arrayValue);
   std::size_t i = 0;
   const auto n = theLayers.size();
   while (i < n)
   {
-    std::optional<Candidate> best;
-    std::optional<Json::Value> best_grid;
+    Choice best;
     for (std::size_t p = 1; p <= MaxPeriod && i + 2 * p <= n; p++)
     {
-      const auto found = Find(theLayers, i, p, theClips);
-      // the longest acceptable run of the copies found
-      for (std::size_t k = found.copies.size(); k >= 2; k--)
-      {
-        auto c = found;
-        c.copies.resize(k);
-        // copies that differ in nothing are not a repeat; copies of one time are position-only
-        bool moves = false;
-        bool steps = false;
-        for (const auto& copy : c.copies)
-        {
-          steps = steps || copy.hours != 0 || copy.days != 0;
-          moves = moves || copy.dx != 0 || copy.dy != 0;
-        }
-        if (!moves && !steps)
-          continue;
-        c.timed = c.timed && steps;
-        Json::Value grid;
-        const bool regular = FitGrid(c.copies, grid);
-        std::size_t sets = 0;
-        for (const auto& copy : c.copies)
-          sets += copy.sets.size();
-        // scattered copies with overrides only over time steps (the 2 x 2 maps of days in
-        // another order), not grids of symbols or texts that differ by position and value
-        if (!regular && sets > 0 && !c.timed)
-          continue;
-        // copies of one time that differ in more than one key are different layers (titles in
-        // another size), not a repeat
-        std::set<std::string> keys;
-        for (const auto& copy : c.copies)
-          for (const auto& kv : copy.sets)
-            keys.insert(kv.first);
-        if (!c.timed && keys.size() > 1)
-          continue;
-        std::size_t best_sets = 0;
-        if (best)
-          for (const auto& copy : best->copies)
-            best_sets += copy.sets.size();
-        if (!best || c.covered() > best->covered() ||
-            (c.covered() == best->covered() && sets < best_sets))
-        {
-          best = c;
-          best_grid = regular ? std::optional<Json::Value>(grid) : std::nullopt;
-        }
-        break;
-      }
+      for (const bool translate : {true, false})
+        Prefer(best, Accept(Find(theLayers, i, p, theClips, translate), theLayers));
+      Prefer(best, Accept(Find(theLayers, i, p, theClips, false, true), theLayers));
     }
 
     if (!best)
@@ -1063,58 +1560,59 @@ void Fold(Json::Value& theLayers,
       ++i;
       continue;
     }
-
-    const auto& c = *best;
-    Json::Value repeat(Json::objectValue);
-    repeat["qid"] = RepeatQid(theLayers, c, theQids);
-    repeat["layer_type"] = "repeat";
-    if (c.timed)
-      repeat["times"] = TimesOf(c.copies, c.copies[0].time.zone);
-    else
-      repeat["count"] = static_cast<Json::UInt>(c.copies.size());
-    if (best_grid && !best_grid->isNull())
-      repeat["grid"] = *best_grid;
-    Json::Value copies(Json::arrayValue);
-    std::size_t last = 0;
-    for (std::size_t j = 0; j < c.copies.size(); j++)
-    {
-      Json::Value entry(Json::objectValue);
-      if (!best_grid)
-      {
-        if (c.copies[j].dx != 0)
-          entry["x"] = Rounded4(c.copies[j].dx);
-        if (c.copies[j].dy != 0)
-          entry["y"] = Rounded4(c.copies[j].dy);
-      }
-      if (!c.copies[j].sets.empty())
-      {
-        Json::Value set(Json::objectValue);
-        for (const auto& kv : c.copies[j].sets)
-          set[kv.first] = kv.second;
-        entry["set"] = set;
-      }
-      if (!entry.empty())
-        last = j + 1;
-      copies.append(entry);
-    }
-    if (last > 0)
-    {
-      copies.resize(static_cast<Json::ArrayIndex>(last));
-      repeat["copies"] = copies;
-    }
-    repeat["layers"] = Block(theLayers, c.start, c.period);
-    out.append(repeat);
-
+    out.append(MakeRepeat(theLayers, best->first, best->second, theQids));
     ++theResult.repeats;
-    theResult.repeatLayers += c.covered();
-    i += c.covered();
+    theResult.repeatLayers += best->first.covered();
+    i += best->first.covered();
   }
   theLayers = out;
+  return theResult.repeats > before;
+}
 
-  // The layers inside the layers that were not folded
-  for (auto& layer : theLayers)
-    if (layer.isObject() && KindOf(layer) != "repeat" && Has(layer, "layers", Json::arrayValue))
-      Fold(layer["layers"], theClips, theQids, theResult);
+// Copies that are not consecutive siblings: the repeat takes the place of the first one, the
+// others are removed (the drawing order changes, the render check decides)
+bool FoldScattered(Json::Value& theLayers,
+                   const Clips& theClips,
+                   std::set<std::string>& theQids,
+                   Result& theResult)
+{
+  const auto n = theLayers.size();
+  std::vector<bool> used(n, false);
+  std::map<std::size_t, Json::Value> replace;
+  for (std::size_t i = 0; i < n; i++)
+  {
+    if (used[i])
+      continue;
+    Choice best;
+    for (const bool translate : {true, false})
+      Prefer(best, Accept(FindScattered(theLayers, i, used, theClips, translate), theLayers));
+    Prefer(best, Accept(FindScattered(theLayers, i, used, theClips, false, true), theLayers));
+    if (!best)
+      continue;
+    for (const auto k : best->first.scattered)
+      used[k] = true;
+    std::string members;
+    for (const auto k : best->first.scattered)
+      members += (members.empty() ? "" : ",") +
+                 theLayers[static_cast<Json::ArrayIndex>(k)].get("qid", "").asString();
+    theResult.scatteredFolds.push_back(members);
+    replace[i] = MakeRepeat(theLayers, best->first, best->second, theQids);
+    ++theResult.repeats;
+    theResult.repeatLayers += best->first.covered();
+  }
+  if (replace.empty())
+    return false;
+  Json::Value out(Json::arrayValue);
+  for (std::size_t i = 0; i < n; i++)
+  {
+    const auto it = replace.find(i);
+    if (it != replace.end())
+      out.append(it->second);
+    else if (!used[i])
+      out.append(theLayers[static_cast<Json::ArrayIndex>(i)]);
+  }
+  theLayers = out;
+  return true;
 }
 
 Clips ReadClips(const Json::Value& theProduct)
@@ -1168,8 +1666,39 @@ void CollectUrls(const Json::Value& theJson, std::set<std::string>& theIds)
 
 }  // namespace
 
-void ConvertRepeats(Json::Value& theProduct, Result& theResult)
+std::string WhyNotRepeat(const Json::Value& theProduct, const Json::Value& theLayers)
 {
+  if (!theLayers.isArray() || theLayers.size() < 2)
+    return "fewer than two layers";
+  const auto clips = ReadClips(theProduct);
+  const auto first = Block(theLayers, 0, 1);
+  const auto t0 = BlockTime(first);
+  std::string why;
+  for (int mode = 0; mode < 3; mode++)
+  {
+    std::string fail;
+    for (Json::ArrayIndex j = 1; j < theLayers.size() && fail.empty(); j++)
+      if (!MatchCopy(first,
+                     Block(theLayers, j, 1),
+                     clips,
+                     t0.has_value() && mode < 2,
+                     t0 ? *t0 : Time(),
+                     mode == 0,
+                     mode == 2))
+        fail = "copy " + std::to_string(j) + ": " + gWhy;
+    if (fail.empty())
+      return "";
+    why += std::string(mode == 0 ? "moved" : mode == 1 ? "in place" : "plain") + ": " + fail + "; ";
+  }
+  return why;
+}
+
+void ConvertRepeats(Json::Value& theProduct,
+                    Result& theResult,
+                    const std::set<std::string>& theExcludedFolds)
+{
+  gExcludedFolds = theExcludedFolds;
+  gLanguage = theProduct.get("language", "").asString();
   if (!Has(theProduct, "views", Json::arrayValue))
     return;
   const auto clips = ReadClips(theProduct);

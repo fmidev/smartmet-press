@@ -63,39 +63,59 @@ The converter writes the blocks of docs/press-layers.md of smartmet-plugin-wms (
   least 4 layers) are instances of a `superblock`; the differing values are its parameters
   (`day`, `x`, `towns`, ... by the key, typed `int`, `number`, `string`, `bool`, `object` or
   `array`) with the first group's values as defaults. One-offs stay groups.
-- Runs of sibling layers (in any layers array, after the blocks above) that are copies of each
-  other over time steps and page positions are one `repeat` layer (press-layers.md 8.9): the
-  weekday headers of a segment, the per-day columns of a strip, the 2 x 2 Finland maps of four
-  days, a column of fixed symbols. A copy is one layer or a block of up to 16 consecutive layers
-  (the five town labels of one day), repeated at least twice. Copy *i* must be exactly what the
-  plugin makes of the first copy (including the default times the plugin writes out, and a layer
-with an absolute time only when the copies share the time): every relative time inside it (`at`, timetext `day`/`hour`,
-  `condition.data`, table `times`, weathermap `times` and contour `at`, chart `period`) moved by
-  one time step, every page position (`x`/`y`, a leading `translate()` of `attributes.transform`,
-  tag `x`/`y` attributes, hand-placed pointgrid places, the image `clip`, the rectangle of a
-  `clip-path` of the defs, tag `cx`/`cy`, `x1`/`y1`, `x2`/`y2`) moved by one offset (a moved copy
-must not contain anything a translation cannot move: path data `d`/`points`, pointgrid places
-projected from longitude and latitude or with only `dx`/`dy`, isoline-label places, centres,
-weathermaps without `x`/`y` or a transform, other projected layers; then it is not folded), and at most three other leaf values differing
-  (written as `copies[i].set`, keyed by the qid of the inner layer). The times are written as
-  `{days: [...], hour}` (one hour), `{from, every, count}` (equal steps) or a list, in the zone of
-  the first time (`localtime: "utc"`, `hour_tz`, else the product zone); copies of one time are
-  position-only (`count`). The offsets are a `grid` when they fit one (a row, a column or
-  `columns` x rows), else `copies[i].x`/`y`; scattered copies with overrides are folded only
-  over time steps, and copies of one time with more than one differing key are not folded. The
-  first copy keeps its layers and qids, the repeat is named after the common prefix of the copies'
-  qids (`segment_2_timetext_1_repeat`). The clip paths of the defs that the moved copies no longer
-  use are removed (one clip moves with its copy). The longest run wins; among equal ones, the one
-  with fewer overrides.
-  Folding is enabled by `data/converter/repeats.json` (`{"enabled": true, "exclude":
-  {"<product>": "<reason>"}}`; without the file nothing is folded). A product whose render
-  changes with the folding is listed in `exclude` and keeps its flat layers; its report says why.
-  The report lists `Repeat layers: N (folding M layers)`, the summary line `repeats` and
-  `repeat_layers`.
-  The folding was verified by rendering every product before and after it on the bench and
-  comparing the SVGs with `test/checks/svg_flat.py` of the WMS plugin (the drawn elements in
-  order with their page positions, inherited attributes, clip geometry and referenced paths, the
-  groups, translations, qids and ids normalised away).
+- Repeated layers become `repeat` layers (press-layers.md 8.9), after the blocks above, in every
+  layers array, also inside the copies of a repeat (nested repeats):
+  - **Copies.** A copy is one layer or a block of up to 16 consecutive layers (the five town
+    labels of one day), repeated at least twice. Consecutive siblings are folded first; then
+    copies that are siblings but not consecutive (scattered: the logos and titles of a page),
+    the repeat taking the place of the first copy. The layers inside each layer are folded before
+    the layer's own array (bottom up), so groups of repeats become nested repeats (a row of
+    columns).
+  - **Matching.** Copy *i* must be exactly what the plugin makes of the first copy, in one of
+    three forms, the one covering most layers with the fewest overrides winning:
+    *moved*: every relative time inside it (`at`, timetext `day`/`hour`, `condition.data`, table
+    `times`, weathermap `times` and contour `at`, chart `period`, the `times` of an inner repeat;
+    the default times the plugin writes out) moved by one time step and every page position
+    (`x`/`y`, a leading `translate()` or `matrix()` of `attributes.transform`, tag `x`/`y`,
+    `cx`/`cy`, `x1`/`y1`, `x2`/`y2`, hand-placed pointgrid places, the image `clip`, the rectangle
+    of a `clip-path` of the defs) moved by one offset, the copy placed by `grid` or
+    `copies[i].x`/`y`. A moved copy must not contain content a translation cannot move (path data
+    `d`/`points`, projected pointgrid places or ones with only `dx`/`dy`, isoline-label places,
+    centres, weathermaps without `x`/`y` or a transform, other projected layers);
+    *in place*: the times as above, nothing moved: every position that differs is a set;
+    *plain*: no time step either, every differing value is a set.
+    The other differences are `copies[i].set` overrides keyed by the qid of the inner layer, at
+    most 8 keys over the copies; a value that differs in structure (other keys, another array
+    size, another type) is set as a whole at its path in the first copy (not the layer itself,
+    and not when it holds positions that move with a moved copy), and more than 8 differing
+    values under one container (the places of 78 stations) are set as the container. A key that
+    only some copies of a layer have is written out in the others with the value its absence
+    means, where there is one: `condition` `{}` (always holds), superblock `settings` `{}`,
+    timetext `day` 0 and `hour` 12, `language` the product language; the first copy gets it
+    written when a set names it. Other layer keys that only some copies have, a differing value
+    in a layer without a qid or under a key with a dot, and an absolute time that differs cannot
+    be a set.
+  - **Output.** The times as `{days: [...], hour}` (one hour), `{from, every, count}` (equal
+    steps) or a list, in the zone of the first time (`localtime: "utc"`, `hour_tz`, else the
+    product zone); copies of one time are position-only (`count`). The offsets are a `grid` when
+    they fit one (a row, a column or `columns` x rows), else `copies[i].x`/`y`. The first copy
+    keeps its layers and qids; the repeat is named after the common prefix of the copies' qids
+    (`segment_2_timetext_1_repeat`). The layers that the sets of a repeat name are not folded
+    again inside it. The clip paths of the defs that moved copies no longer use are removed (one
+    clip moves with its copy). Copies that differ in nothing are not a repeat.
+  - **Configuration.** `data/converter/repeats.json`: `{"enabled": true, "exclude":
+    {"<product>": "<reason>"}, "folds": {"<product>": ["<qid>", ...]}}`; without the file
+    nothing is folded. `exclude` keeps a whole product flat (its report says why). `folds` lists
+    layers that are not folded with scattered copies: such a fold draws the copies at one place in
+    the drawing order, over or under the layers between them, and the render check found that the
+    render changes. The list was made by rendering each scattered fold alone.
+  - The report lists `Repeat layers: N (folding M layers)`, the summary line `repeats` and
+    `repeat_layers`.
+  - **Verification.** Every product rendered before and after the folding on the bench and
+    compared with `test/checks/svg_flat.py` of the WMS plugin: the drawn elements with their page
+    positions, inherited attributes, clip geometry and referenced paths, the groups, translations,
+    qids and ids normalised away; elements whose drawing order changed are accepted only when
+    their page boxes do not overlap.
 
 ## What is converted
 
