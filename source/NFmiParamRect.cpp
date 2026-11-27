@@ -1644,8 +1644,8 @@ bool NFmiParamRect::FloatValue(NFmiFastQueryInfo *theQueryInfo, float &value)
                     << static_cast<char *>(itsPressParam->GetCurrentStation().GetName())
                     << " for calculating local time" << endl;
 
-      firstTime = firstTime.LocalTime(-static_cast<float>(longitude));
-      lastTime = lastTime.LocalTime(-static_cast<float>(longitude));
+      firstTime = firstTime.UTCTime(static_cast<float>(longitude));
+      lastTime = lastTime.UTCTime(static_cast<float>(longitude));
     }
   }
 
@@ -2237,7 +2237,7 @@ NFmiMetTime NFmiParamRect::CalculatePeriodTime(long theHour)
                   << static_cast<char *>(itsPressParam->GetCurrentStation().GetName())
                   << " for calculating local time (Calc.Per.Time)" << endl;
 
-    tim = tim.LocalTime(-static_cast<float>(longitude));
+    tim = tim.UTCTime(static_cast<float>(longitude));
   }
   return tim;
 }
@@ -2432,7 +2432,7 @@ bool NFmiParamRect::SetStationLocalTime(NFmiFastQueryInfo* /*theQI*/)
     else
       longitude = itsPressParam->GetCurrentStation().GetLongitude();
 
-    itsCurrentTime = itsCurrentTime.LocalTime(-static_cast<float>(longitude));
+    itsCurrentTime = itsCurrentTime.UTCTime(static_cast<float>(longitude));
   }
   return true;
 }

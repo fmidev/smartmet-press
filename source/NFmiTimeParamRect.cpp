@@ -404,7 +404,7 @@ NFmiTime NFmiTimeParamRect::TimeToWrite(NFmiFastQueryInfo *theQI)
                   << static_cast<char *>(itsStationPoint.GetName()) << "to local time" << endl;
 
     longitude = itsPressParam->GetCurrentStation().GetLongitude();
-    NFmiTime localTime = tim.LocalTime(-static_cast<float>(longitude));
+    NFmiTime localTime = tim.UTCTime(static_cast<float>(longitude));
 
     // Hullua näin
     NFmiMetTime saveTime = (static_cast<NFmiQueryInfo *>(theQI))->Time();
