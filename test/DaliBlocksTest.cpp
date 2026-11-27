@@ -267,16 +267,54 @@ BOOST_AUTO_TEST_CASE(sun_time_section_becomes_a_sun_times_superblock)
   BOOST_CHECK(result.notes.empty());
 }
 
-BOOST_AUTO_TEST_CASE(sun_time_section_with_unequal_spacing_stays)
+BOOST_AUTO_TEST_CASE(sun_time_section_with_unequal_spacing_gets_town_offsets)
 {
   Json::Value product = parse(sunProduct(357));  // spacing 66, 63
   DaliBlocks::Result result;
   DaliBlocks::Convert(product, "prod", result);
 
+  const auto& layers = product["views"][0]["layers"];
+  BOOST_REQUIRE_EQUAL(layers.size(), 1u);
+  const auto& set = layers[0]["settings"];
+  BOOST_CHECK_EQUAL(set["step"].asInt(), 66);  // the first spacing, unused when all have x
+  BOOST_CHECK_EQUAL(set["width"].asInt(), 219);
+  BOOST_REQUIRE_EQUAL(set["towns"].size(), 3u);
+  BOOST_CHECK_EQUAL(set["towns"][0]["x"].asInt(), 0);
+  BOOST_CHECK_EQUAL(set["towns"][1]["x"].asInt(), 66);
+  BOOST_CHECK_EQUAL(set["towns"][2]["x"].asInt(), 129);
+  BOOST_CHECK_EQUAL(result.sunTimes, 1u);
+  BOOST_CHECK(result.notes.empty());
+}
+
+BOOST_AUTO_TEST_CASE(sun_time_section_with_equal_spacing_has_no_town_offsets)
+{
+  Json::Value product = parse(sunProduct(360));
+  DaliBlocks::Result result;
+  DaliBlocks::Convert(product, "prod", result);
+  for (const auto& town : product["views"][0]["layers"][0]["settings"]["towns"])
+    BOOST_CHECK(!town.isMember("x"));
+}
+
+BOOST_AUTO_TEST_CASE(sun_time_section_with_a_grey_rule_stays)
+{
+  Json::Value product = parse(sunProduct(360));
+  product["views"][0]["layers"][4]["layers"][0]["symbol"] = "converted/images/FMI/Dots/1x1_dot_grey";
+  DaliBlocks::Result result;
+  DaliBlocks::Convert(product, "prod", result);
+  BOOST_CHECK_EQUAL(result.sunTimes, 0u);
+  BOOST_REQUIRE_EQUAL(result.notes.size(), 1u);
+  BOOST_CHECK(result.notes[0].find("no rule") != std::string::npos);
+}
+
+BOOST_AUTO_TEST_CASE(sun_time_section_out_of_order_stays)
+{
+  Json::Value product = parse(sunProduct(290));  // spacing 66, -4
+  DaliBlocks::Result result;
+  DaliBlocks::Convert(product, "prod", result);
   BOOST_CHECK_EQUAL(product["views"][0]["layers"].size(), 5u);
   BOOST_CHECK_EQUAL(result.sunTimes, 0u);
   BOOST_REQUIRE_EQUAL(result.notes.size(), 1u);
-  BOOST_CHECK(result.notes[0].find("spacing is not equal (66, 63)") != std::string::npos);
+  BOOST_CHECK(result.notes[0].find("left to right") != std::string::npos);
 }
 
 BOOST_AUTO_TEST_CASE(sun_time_section_without_rule_stays)

@@ -609,6 +609,15 @@ std::string StyleOf(const Json::Value& theProduct, const Json::Value& theClass, 
   return styles[name].get(theKey, "").asString();
 }
 
+// The black 1x1_dot (not 1x1_dot_grey, 1x1_dot_blue ...): the superblock draws a black rule
+bool IsBlackDot(const std::string& theSymbol)
+{
+  const std::string dot = "1x1_dot";
+  return theSymbol == dot || (theSymbol.size() > dot.size() &&
+                              theSymbol.compare(theSymbol.size() - dot.size(), dot.size(), dot) == 0 &&
+                              theSymbol[theSymbol.size() - dot.size() - 1] == '/');
+}
+
 // One town column: a group {sunrise timetext, sunset timetext, the table with the name}
 struct SunColumn
 {
@@ -724,10 +733,12 @@ void ConvertSunTimes(Json::Value& theProduct, Json::Value& theLayers, DaliBlocks
       continue;
     }
 
-    // equal columns: the same condition, row, and spacing
+    // equal columns: the same condition, row, and style; unequal spacing gives every town its
+    // own column offset "x" (step = the first spacing)
     const auto& head = theLayers[first];
     std::string problem;
     double step = 0;
+    bool unequal = false;
     for (std::size_t k = 0; k < columns.size() && problem.empty(); k++)
     {
       const auto& g = theLayers[columns[k].index];
@@ -743,17 +754,10 @@ void ConvertSunTimes(Json::Value& theProduct, Json::Value& theLayers, DaliBlocks
       else if (k == 1)
         step = columns[1].x - columns[0].x;
       else if (k > 1 && !Near(columns[k].x - columns[k - 1].x, step, 0.01))
-      {
-        std::ostringstream o;
-        o << "the column spacing is not equal (";
-        for (std::size_t m = 1; m < columns.size(); m++)
-          o << (m > 1 ? ", " : "") << columns[m].x - columns[m - 1].x;
-        o << ")";
-        problem = o.str();
-      }
+        unequal = true;
+      if (k > 0 && problem.empty() && columns[k].x - columns[k - 1].x <= 0)
+        problem = "the columns are not in left to right order";
     }
-    if (problem.empty() && columns.size() > 1 && step <= 0)
-      problem = "the columns are not in left to right order";
 
     // the title right before the columns and the rule
     const double ox = columns[0].x - 1;
@@ -804,7 +808,7 @@ void ConvertSunTimes(Json::Value& theProduct, Json::Value& theLayers, DaliBlocks
           continue;
         const auto& img = g["layers"][0];
         if (Kind(img) != "image" || !img.isMember("height") || !Near(Num(img["height"]), 0.6) ||
-            !img["symbol"].isString() || img["symbol"].asString().find("1x1_dot") == std::string::npos)
+            !img["symbol"].isString() || !IsBlackDot(img["symbol"].asString()))
           continue;
         if (Near(Num(g.get("x", 0)) + Num(img["x"]), ox) &&
             Near(Num(g.get("y", 0)) + Num(img["y"]), oy + 21.4))
@@ -843,6 +847,8 @@ void ConvertSunTimes(Json::Value& theProduct, Json::Value& theLayers, DaliBlocks
       town["name"] = c.name;
       town["longitude"] = c.lon;
       town["latitude"] = c.lat;
+      if (unequal)
+        town["x"] = Rounded(c.x - columns[0].x);
       towns.append(town);
       if (c.lon < 19 || c.lon > 32 || c.lat < 59.5 || c.lat > 70.2)
         theResult.notes.push_back("Sun times " + where + ": " + c.name +

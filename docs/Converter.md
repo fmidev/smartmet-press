@@ -218,13 +218,17 @@ The converter writes the blocks of docs/press-layers.md of smartmet-plugin-wms (
       local time; Dali Finnish time (`press.tz`), reported for stations outside Finland. The
       sun algorithms differ by 1-4 minutes (`Fmi::Astronomy`, known since milestone 3).
     - A sun time section (a title text segment, one segment per town with a `SunRise` and a `SunSet`
-      under the town name, and a rule 1x1_dot image, as in a local paper) becomes one instance
+      under the town name, and a rule of the black 1x1_dot image, as in a local paper) becomes one instance
       of the `sun_times` superblock of the press customer (`definition: "sun_times"`, settings
       `title`, `day`, `format`, `font`, `title_size`, `size`, `step`, `width`, `towns`), when the
-      layout is that of the superblock: equal column spacing, one font and size (name weight 600,
-      times 300), the title and the rule at the superblock positions. Otherwise the segments stay
-      as they are, with a note naming the reason (e.g. the spacing 66, 63, 65 of the local paper
-      products). The superblock shows each time in the local time zone of its town
+      layout is that of the superblock: the columns on one row from left to right, one font and
+      size (name weight 600, times 300), the title and the rule at the superblock positions.
+      Unequally spaced columns (e.g. the StationTable x 231, 297, 360, 425 of the local paper
+      products) give every town its own column offset `x` from the first column (0, 66, 129,
+      194), `step` is then the first spacing (used only by towns without `x`). Otherwise the
+      segments stay as they are, with a note naming the reason. The superblock draws the rule as a
+      black `rect` of the same place and size (the verification counts the 1x1_dot as a qdpress-only
+      symbol, one image fewer: 17 -> 16 images equal in that product). The superblock shows each time in the local time zone of its town
       (`tz: "location"`), qdpress the product zone: the same for Finnish towns, towns outside
       Finland get a note.
     - Mapping ranges: qdpress maps `lo - 1e-5 <= v <= hi + 1e-5`; Dali `symbols`/`texts` are
