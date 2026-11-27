@@ -268,6 +268,34 @@ BOOST_AUTO_TEST_CASE(map_box)
   BOOST_CHECK(DaliMapBox("EPSG:3995", empty, world, 0, 595, 0, 0, x, y).isNull());
 }
 
+// Pointgrid places: the time step shift is in x, y; with isoline labels (the projection is the
+// segment map of the first step, the data is sampled around x, y) it is the offset dx, dy
+// (a marine chart: TimeTableRelative = 241.8 0 2 12)
+BOOST_AUTO_TEST_CASE(point_place)
+{
+  const auto plain = DaliPointPlace(400, 325, 241.8, 0, 363, 298, false);
+  BOOST_CHECK_CLOSE(plain["x"].asDouble(), 278.8, 1e-9);
+  BOOST_CHECK_CLOSE(plain["y"].asDouble(), 27, 1e-9);
+  BOOST_CHECK(!plain.isMember("dx"));
+  BOOST_CHECK(!plain.isMember("dy"));
+
+  const auto iso = DaliPointPlace(400, 325, 241.8, 0, 363, 298, true);
+  BOOST_CHECK_CLOSE(iso["x"].asDouble(), 37, 1e-9);
+  BOOST_CHECK_CLOSE(iso["y"].asDouble(), 27, 1e-9);
+  BOOST_CHECK_CLOSE(iso["dx"].asDouble(), 241.8, 1e-9);
+  BOOST_CHECK_EQUAL(iso["dy"].asDouble(), 0);
+
+  // the first time step: no offset keys
+  const auto first = DaliPointPlace(400, 325, 0, 0, 363, 298, true);
+  BOOST_CHECK_CLOSE(first["x"].asDouble(), 37, 1e-9);
+  BOOST_CHECK(!first.isMember("dx"));
+  BOOST_CHECK(!first.isMember("dy"));
+
+  const auto vertical = DaliPointPlace(400, 325, 0, -20, 363, 298, true);
+  BOOST_CHECK_EQUAL(vertical["dx"].asDouble(), 0);
+  BOOST_CHECK_CLOSE(vertical["dy"].asDouble(), -20, 1e-9);
+}
+
 BOOST_AUTO_TEST_CASE(centres_group)
 {
   Json::Value projection(Json::objectValue);

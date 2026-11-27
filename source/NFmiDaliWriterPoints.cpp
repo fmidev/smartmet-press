@@ -160,6 +160,31 @@ Json::Value DaliMapBox(const std::string& theCrs,
   return projection;
 }
 
+Json::Value DaliPointPlace(double theX,
+                           double theY,
+                           double theStepDx,
+                           double theStepDy,
+                           double theGroupX,
+                           double theGroupY,
+                           bool theIsolineLabels)
+{
+  Json::Value place(Json::objectValue);
+  if (!theIsolineLabels)
+  {
+    place["x"] = DaliJson::Number(theX + theStepDx - theGroupX);
+    place["y"] = DaliJson::Number(theY + theStepDy - theGroupY);
+    return place;
+  }
+  place["x"] = DaliJson::Number(theX - theGroupX);
+  place["y"] = DaliJson::Number(theY - theGroupY);
+  if (theStepDx != 0 || theStepDy != 0)
+  {
+    place["dx"] = DaliJson::Number(theStepDx);
+    place["dy"] = DaliJson::Number(theStepDy);
+  }
+  return place;
+}
+
 Json::Value DaliCentresGroup(const std::string& theQid,
                              const std::string& theProducer,
                              const std::string& theParameter,
@@ -393,7 +418,8 @@ void NFmiDaliWriter::EmitPointgrids(Block& theBlock,
   // isoline_label (EquidistanceAndAdjusting) samples the data around the page point: the layer
   // needs the projection of the segment map (#Map), a view whose pixels are the page points of
   // the segment group (NFmiParamRect::JustifyConturPlace: GeoArea()->ToLatLon of the point
-  // with its y switched in the area)
+  // with its y switched in the area); the places of the later time steps are moved by the place
+  // offset dx, dy (DaliPointPlace), so the data is sampled around the map point of the first step
   bool isolines = false;
   for (std::size_t i = 0; i < theCells.size(); i++)
     isolines = isolines || (theMade[i] && !theCells[i].isolineLabel.isNull());
@@ -579,10 +605,8 @@ void NFmiDaliWriter::EmitPointgrids(Block& theBlock,
         loc["name"] = st.name;
         loc["longitude"] = DaliJson::Round(st.lon, 5);
         loc["latitude"] = DaliJson::Round(st.lat, 5);
-        Json::Value place(Json::objectValue);
-        place["x"] = DaliJson::Number(st.X + step.dX - gx);
-        place["y"] = DaliJson::Number(st.Y + step.dY - gy);
-        loc["place"] = place;
+        loc["place"] =
+            DaliPointPlace(st.X, st.Y, step.dX, step.dY, gx, gy, !mapProjection.isNull());
         locations.append(loc);
       }
       layer["locations"] = locations;

@@ -344,7 +344,10 @@ weathermaps without `x`/`y` or a transform, other projected layers; then it is n
   `EquidistanceAndAdjusting step radius` of a number, letter or symbol cell becomes the cell key
   `isoline_label: {step, mode: "adjust", radius}` and `EquidistanceMarking step half` becomes
   `{step, mode: "snap", tolerance: half}` (the radius is in page units = layer pixels); in a table
-  they are not converted. Dali searches the crossing in all four directions, qdpress only moves the
+  they are not converted. The layer projection is the segment `#Map` of the first time step and
+  Dali samples the data around the place `x`, `y`, so in a pointgrid with isoline labels the time
+  step shift is not added to `x`, `y` but written as the place offset `dx`, `dy` (drawn and
+  thinned there; qdpress samples around the station's map point, not the shifted page point). Dali searches the crossing in all four directions, qdpress only moves the
   label for up and right (a qdpress bug). Not converted: `UseGridAsStationPointsCropping` thinning.
 - **`Extremes = K M` → `centres` layers** (`EmitCentres`, `source/NFmiDaliWriterPoints.cpp`): a
   `#Letter` with `Extremes` (`MaxMinPlotting`) in a map placed segment (in practice

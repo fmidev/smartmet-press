@@ -186,6 +186,19 @@ Json::Value DaliMapBox(const std::string& theCrs,
                        double& theX,
                        double& theY);
 
+// The place of a pointgrid location in time step (theStepDx, theStepDy): theX, theY = the page
+// point of the station in the first step, relative to the segment group at (theGroupX,
+// theGroupY). Normally the step shift is in x and y. With isoline labels the layer projection is
+// the segment map of the first step and the data is sampled around x, y: the shift is the offset
+// dx, dy (drawing and thinning only), written when not zero.
+Json::Value DaliPointPlace(double theX,
+                           double theY,
+                           double theStepDx,
+                           double theStepDy,
+                           double theGroupX,
+                           double theGroupY,
+                           bool theIsolineLabels);
+
 // A centres layer of method persistence (Extremes = <max> <min>) in a group at (theX, theY)
 Json::Value DaliCentresGroup(const std::string& theQid,
                              const std::string& theProducer,
