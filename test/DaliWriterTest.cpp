@@ -242,3 +242,63 @@ BOOST_AUTO_TEST_CASE(draw_order_phases)
   BOOST_CHECK(DaliDrawPhaseOf("text", false) < DaliDrawPhaseOf("segment", false));
   BOOST_CHECK_EQUAL(DaliDrawPhaseOf("fixedsymbol", true), DaliDrawPhaseOf("timetext", true));
 }
+
+// Extremes = K M on a segment map: the layer projection is the map over its page rectangle
+// (a marine chart: PointCorners 341.5 293.5 576.7 566.5), whole pixels growing right and down
+BOOST_AUTO_TEST_CASE(map_box)
+{
+  const double area[4] = {341.5, 293.5, 576.7, 566.5};
+  const double world[4] = {-1.5e6, -1.83e6, 0.63e6, -4.0e6};
+  double x = 0;
+  double y = 0;
+  const auto p = DaliMapBox("EPSG:3995", area, world, 0, 595, 345.22, 309.33, x, y);
+  BOOST_REQUIRE(p.isObject());
+  BOOST_CHECK_CLOSE(x, 341.5 - 345.22, 1e-9);
+  BOOST_CHECK_CLOSE(y, 595 - 566.5 - 309.33, 1e-9);
+  BOOST_CHECK_EQUAL(p["crs"].asString(), "EPSG:3995");
+  BOOST_CHECK_EQUAL(p["bboxcrs"].asString(), "EPSG:3995");
+  BOOST_CHECK_EQUAL(p["xsize"].asInt(), 236);  // 235.2 rounded up
+  BOOST_CHECK_EQUAL(p["ysize"].asInt(), 273);
+  BOOST_CHECK_CLOSE(p["x1"].asDouble(), -1.5e6, 1e-9);
+  BOOST_CHECK_CLOSE(p["x2"].asDouble(), 637244.9, 1e-6);  // 0.63e6 grown by 236 / 235.2
+  BOOST_CHECK_CLOSE(p["y1"].asDouble(), -4.0e6, 1e-9);
+  BOOST_CHECK_CLOSE(p["y2"].asDouble(), -1.83e6, 1e-9);
+
+  const double empty[4] = {341.5, 293.5, 341.5, 566.5};
+  BOOST_CHECK(DaliMapBox("EPSG:3995", empty, world, 0, 595, 0, 0, x, y).isNull());
+}
+
+BOOST_AUTO_TEST_CASE(centres_group)
+{
+  Json::Value projection(Json::objectValue);
+  projection["xsize"] = 236;
+  Json::Value at(Json::objectValue);
+  at["day"] = 1;
+  at["hour"] = 6;
+  at["localtime"] = "utc";
+  const auto g = DaliCentresGroup(
+      "segment_3_centres_1", "ecmwf", "Pressure", projection, at, "K", "M", "c2", -0.724, -266.83);
+  BOOST_CHECK_EQUAL(g["qid"].asString(), "segment_3_centres_1_group");
+  BOOST_CHECK_EQUAL(g["layer_type"].asString(), "group");
+  BOOST_CHECK_CLOSE(g["x"].asDouble(), -0.72, 1e-9);
+  BOOST_CHECK_CLOSE(g["y"].asDouble(), -266.83, 1e-9);
+  BOOST_REQUIRE_EQUAL(g["layers"].size(), 1u);
+  const auto& l = g["layers"][0];
+  BOOST_CHECK_EQUAL(l["qid"].asString(), "segment_3_centres_1");
+  BOOST_CHECK_EQUAL(l["layer_type"].asString(), "centres");
+  BOOST_CHECK_EQUAL(l["method"].asString(), "persistence");
+  BOOST_CHECK_EQUAL(l["producer"].asString(), "ecmwf");
+  BOOST_CHECK_EQUAL(l["parameter"].asString(), "Pressure");
+  BOOST_CHECK_EQUAL(l["projection"]["xsize"].asInt(), 236);
+  BOOST_CHECK_EQUAL(l["at"]["hour"].asInt(), 6);
+  BOOST_CHECK_EQUAL(l["high"]["text"].asString(), "K");
+  BOOST_CHECK_EQUAL(l["low"]["text"].asString(), "M");
+  BOOST_CHECK_EQUAL(l["high"]["class"].asString(), "c2");
+  BOOST_CHECK_EQUAL(l["low"]["class"].asString(), "c2");
+  // no window method keys
+  BOOST_CHECK(!l.isMember("radius"));
+  BOOST_CHECK(!l.isMember("min_prominence"));
+
+  const auto n = DaliCentresGroup("c", "p", "Pressure", projection, at, "H", "L", "", 0, 0);
+  BOOST_CHECK(!n["layers"][0]["high"].isMember("class"));
+}

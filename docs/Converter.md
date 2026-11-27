@@ -250,7 +250,7 @@ The converter writes the blocks of docs/press-layers.md of smartmet-plugin-wms (
     nothing for them); the segment report says so.
   - Not converted, listed per cell or segment: storage, ValueFactor, Rounding, intervals,
     probability, PrimaryData, DistanceCheck (in a table), ZeroWithMinus, DetachSign, ScaledSymbol,
-    `#ExtremeTime`, `Extremes` (map maxima and minima), text
+    `#ExtremeTime`, `Extremes` outside a map placed `#Letter` (see below), text
     MultiMapping, `ModifyTextBySeason`, `PlaceMoveAlternating`,
     `AlternatingSizeFactor`, `RotatingAngle`, `VerticalLongitude` (in a table; see pointgrids),
     `WeightedMean`.
@@ -313,6 +313,24 @@ The converter writes the blocks of docs/press-layers.md of smartmet-plugin-wms (
   `{step, mode: "snap", tolerance: half}` (the radius is in page units = layer pixels); in a table
   they are not converted. Dali searches the crossing in all four directions, qdpress only moves the
   label for up and right (a qdpress bug). Not converted: `UseGridAsStationPointsCropping` thinning.
+- **`Extremes = K M` → `centres` layers** (`EmitCentres`, `source/NFmiDaliWriterPoints.cpp`): a
+  `#Letter` with `Extremes` (`MaxMinPlotting`) in a map placed segment (in practice
+  `UseGridAsStationPointsCropping` with a `#Map`: the grid points as stations, the marine charts)
+  draws the letters of the highs and lows (`NFmiPressParam::SetMaxMinPoints`). It becomes, per
+  time step and own cell hour, a `centres` layer of `method: "persistence"` (WMS
+  press-layers.md 14.3) with `high.text` / `low.text` = the two letters and the class of the
+  letter cell (font, size, colour, alignment), the segment producer and the cell parameter, `at`
+  as the pointgrids. The layer projection is the segment `#Map` over its page rectangle
+  (`DaliMapBox`: the area XY corners as the stations are placed, whole pixels growing right and
+  down), so only centres on the map are drawn, as qdpress crops the grid points to the map (the
+  cropping rectangle is taken to be the map, as in all products). The layer is in a group
+  (`<segment>_centres_<n>_group`) translated to the map corner plus the offset of the letter from
+  the centre (qdpress centres the symbol group rectangle at the extremum). qdpress's own rules
+  (an extremum of the 8 neighbours and 4 points two cells away, the 1015 hPa separator,
+  `DistanceCheck` merging, parabolic sub-grid position) are replaced by the persistence analysis
+  (closed isobars, depth, tracking over all times of the data): positions and counts differ by
+  design, the report says so. The `DistanceCheck` of such a segment is marked handled with a
+  note. `Extremes` in a number or symbol cell, or outside a map, stays unconverted.
 - **Area operations → `extreme` layers**: a segment with `AreaMaximum`/`AreaMinimum` cells over
   point data. qdpress computes every area operation cell over all stations and draws it at its
   own place; each drawn cell is one `extreme` layer (`<segment>_extreme_<n>`) at the cell
@@ -649,7 +667,8 @@ table, the format masks, the text baseline, PostScript text decoding, colours, t
 that every handled keyword exists (`DaliTextTest`); the directive to condition translation
 (dates, weekdays, run hours, switches, negations, conjunctions), the marker pairing, empty
 blocks, the winter hour idiom, hoisting and the settings file (`DaliConditionsTest`); the
-matplotlib figure box, chart margins and the chart table (`DaliWriterTest`).
+matplotlib figure box, chart margins and the chart table, the map box and the centres layer of
+`Extremes` (`DaliWriterTest`).
 
 ## Golden check of tables, pointgrids, extremes and sun times
 

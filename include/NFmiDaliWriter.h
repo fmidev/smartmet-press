@@ -170,6 +170,34 @@ bool DaliMatplotlibFigure(const std::string& theFile, double theBox[4]);
 // chart of the given size: {left, right, top, bottom}
 Json::Value DaliChartMargins(const Json::Value& theAxes, double theWidth, double theHeight);
 
+// The layer projection of a segment map (#Map) over its page rectangle: theArea = the area XY
+// rectangle {left, top, right, bottom} (y up from the page bottom, as qdpress places the grid
+// points of StationsFromData), theWorld = its world corners {x1, y1, x2, y2}, the page top left
+// corner and the segment group origin (Dali page points, y down). Returns the projection (whole
+// pixels; the world box grows right and down by the rounding) and sets theX, theY to the map's
+// top left corner in the group; null if the rectangle is empty.
+Json::Value DaliMapBox(const std::string& theCrs,
+                       const double theArea[4],
+                       const double theWorld[4],
+                       double thePageLeft,
+                       double thePageTop,
+                       double theGroupX,
+                       double theGroupY,
+                       double& theX,
+                       double& theY);
+
+// A centres layer of method persistence (Extremes = <max> <min>) in a group at (theX, theY)
+Json::Value DaliCentresGroup(const std::string& theQid,
+                             const std::string& theProducer,
+                             const std::string& theParameter,
+                             const Json::Value& theProjection,
+                             const Json::Value& theAt,
+                             const std::string& theMaxText,
+                             const std::string& theMinText,
+                             const std::string& theClass,
+                             double theX,
+                             double theY);
+
 // ----------------------------------------------------------------------
 /*!
  * The converter
@@ -426,6 +454,14 @@ class NFmiDaliWriter
                       const std::vector<NameText>& theNames,
                       const std::set<int>& theRelHours,
                       const std::string& theProducer);
+  // Extremes = <max> <min> letters (NFmiPressParam::SetMaxMinPoints) -> centres layers of method
+  // persistence, one per time step
+  void EmitCentres(Block& theBlock,
+                   NFmiPressParam* theParam,
+                   const std::vector<SegmentStep>& theSteps,
+                   const std::vector<TableCell>& theCells,
+                   const std::vector<std::size_t>& theRects,
+                   const std::string& theProducer);
   void EmitSunTime(Block& theBlock,
                    const TableCell& theCell,
                    const SegmentStation& theStation,

@@ -693,7 +693,8 @@ bool NFmiDaliWriter::MakeCell(Block& theBlock,
   if (r.IsMaxMinPlotting())
   {
     theCell.notes.push_back(
-        "Extremes (local maxima and minima plotted on a map) are not converted");
+        "Extremes (local maxima and minima plotted on a map) are converted only for a #Letter of "
+        "a map placed segment (a centres layer)");
     return false;
   }
   if (r.itsAreaModifier != kNoneModifier && !theAreaOperation)
@@ -2092,6 +2093,7 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
   // ---- cells
   std::vector<TableCell> cells(rects);
   std::vector<bool> made(rects, false);
+  std::vector<std::size_t> centreRects;  // Extremes letters on a map: centres layers
   for (std::size_t i = 0; i < rects; i++)
   {
     NFmiParamRect* rect = group.itsParamRects[i];
@@ -2100,6 +2102,37 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
     cell.kind = (member.empty() ? std::string("cell") : member.substr(1));
     std::transform(cell.kind.begin(), cell.kind.end(), cell.kind.begin(), ::tolower);
     cell.qid = theBlock.qid + "_cell_" + std::to_string(i + 1);
+    // Extremes = K M in a #Letter of a map placed segment: the letters of the pressure centres
+    // (NFmiPressParam::SetMaxMinPoints) become a centres layer; the cell gives the letters, the
+    // class and the offset of the letter from the centre
+    if (rect->IsMaxMinPlotting() && pointgrid &&
+        dynamic_cast<NFmiLetterParamRect*>(rect) != nullptr)
+    {
+      cell.kind = "text";
+      cell.relHour = rect->itsFirstPlotHours - param.itsFirstPlotHours;
+      TableCell::Part part;
+      part.json["type"] = "text";
+      cell.parts.push_back(part);
+      PlaceCell(theBlock,
+                theParam,
+                rect,
+                (rangesOk ? rectRanges[i].start : 0),
+                (rangesOk ? rectRanges[i].end : 0),
+                cell);
+      cell.handled.insert({"dLetter",
+                           "dParam",
+                           "dExtremePlotting",
+                           "dParamSize",
+                           "dFont",
+                           "dAlignment",
+                           "dColor",
+                           "dRGBColor",
+                           "dPlaceMove",
+                           "dRelPlace",
+                           "dHour"});
+      centreRects.push_back(i);
+      continue;
+    }
     made[i] = MakeCell(theBlock, theParam, rect, cell);
     if (!made[i])
     {
@@ -2315,7 +2348,19 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
 
   if (pointgrid)
   {
-    EmitPointgrids(theBlock, theParam, stations, steps, cells, made, names, relHours, producer);
+    if (!centreRects.empty())
+    {
+      EmitCentres(theBlock, theParam, steps, cells, centreRects, producer);
+      segmentNames.insert("dDistanceCheck");
+      if (param.IsDistanceCheck())
+        theBlock.notes.push_back(
+            "DistanceCheck of the Extremes (qdpress merges extrema closer than it) is replaced by "
+            "the persistence analysis of the centres layer");
+    }
+    // Only the extremes (the grid points as stations draw nothing else): no pointgrids
+    const bool others = std::find(made.begin(), made.end(), true) != made.end();
+    if (others || !names.empty())
+      EmitPointgrids(theBlock, theParam, stations, steps, cells, made, names, relHours, producer);
     namesDrawn = stations.size();
     segmentNames.insert(mapNames.begin(), mapNames.end());
     // a segment #Map (NFmiPressArea)
@@ -2643,7 +2688,7 @@ void NFmiDaliWriter::ConvertTables(Block& theBlock,
   markSegment();
   if (rangesOk)
     for (std::size_t i = 0; i < rects; i++)
-      if (made[i])
+      if (made[i] || std::find(centreRects.begin(), centreRects.end(), i) != centreRects.end())
         MarkHandled(rectRanges[i].start, rectRanges[i].end, HandledSet(cells[i].handled));
   if (groupRange != nullptr)
   {

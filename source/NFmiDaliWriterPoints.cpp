@@ -115,6 +115,92 @@ bool DaliMatplotlibFigure(const std::string& theFile, double theBox[4])
   return false;
 }
 
+Json::Value DaliMapBox(const std::string& theCrs,
+                       const double theArea[4],
+                       const double theWorld[4],
+                       double thePageLeft,
+                       double thePageTop,
+                       double theGroupX,
+                       double theGroupY,
+                       double& theX,
+                       double& theY)
+{
+  // Area XY -> group pixels: x = ax - group x + page left, y = page top - (bottom + top - ay) -
+  // group y (NFmiPressParam: the area y is switched within the area)
+  const double left = theArea[0];
+  const double top = theArea[1];
+  const double right = theArea[2];
+  const double bottom = theArea[3];
+  const double px1 = left - theGroupX + thePageLeft;
+  const double px2 = right - theGroupX + thePageLeft;
+  const double pyTop = thePageTop - bottom - theGroupY;  // area y = top
+  const double pyBottom = thePageTop - top - theGroupY;  // area y = bottom
+  const double w = std::fabs(px2 - px1);
+  const double h = std::fabs(pyBottom - pyTop);
+  if (!(w > 0 && h > 0))
+    return Json::Value();
+  theX = std::min(px1, px2);
+  theY = std::min(pyTop, pyBottom);
+
+  const auto xsize = static_cast<Json::Int>(std::ceil(DaliJson::Round(w)));
+  const auto ysize = static_cast<Json::Int>(std::ceil(DaliJson::Round(h)));
+  const double wx1 = std::min(theWorld[0], theWorld[2]);
+  const double wx2 = std::max(theWorld[0], theWorld[2]);
+  const double wy1 = std::min(theWorld[1], theWorld[3]);
+  const double wy2 = std::max(theWorld[1], theWorld[3]);
+  Json::Value projection(Json::objectValue);
+  projection["crs"] = theCrs;
+  projection["bboxcrs"] = theCrs;
+  projection["x1"] = DaliJson::Number(DaliJson::Round(wx1, 2));
+  projection["y1"] = DaliJson::Number(DaliJson::Round(wy2 - (wy2 - wy1) * ysize / h, 2));
+  projection["x2"] = DaliJson::Number(DaliJson::Round(wx1 + (wx2 - wx1) * xsize / w, 2));
+  projection["y2"] = DaliJson::Number(DaliJson::Round(wy2, 2));
+  projection["xsize"] = xsize;
+  projection["ysize"] = ysize;
+  return projection;
+}
+
+Json::Value DaliCentresGroup(const std::string& theQid,
+                             const std::string& theProducer,
+                             const std::string& theParameter,
+                             const Json::Value& theProjection,
+                             const Json::Value& theAt,
+                             const std::string& theMaxText,
+                             const std::string& theMinText,
+                             const std::string& theClass,
+                             double theX,
+                             double theY)
+{
+  Json::Value layer(Json::objectValue);
+  layer["qid"] = theQid;
+  layer["layer_type"] = "centres";
+  layer["method"] = "persistence";
+  layer["producer"] = theProducer;
+  layer["parameter"] = theParameter;
+  layer["projection"] = theProjection;
+  layer["at"] = theAt;
+  Json::Value high(Json::objectValue);
+  high["text"] = theMaxText;
+  Json::Value low(Json::objectValue);
+  low["text"] = theMinText;
+  if (!theClass.empty())
+  {
+    high["class"] = theClass;
+    low["class"] = theClass;
+  }
+  layer["high"] = high;
+  layer["low"] = low;
+
+  Json::Value group(Json::objectValue);
+  group["qid"] = theQid + "_group";
+  group["layer_type"] = "group";
+  group["x"] = DaliJson::Number(DaliJson::Round(theX));
+  group["y"] = DaliJson::Number(DaliJson::Round(theY));
+  group["layers"] = Json::Value(Json::arrayValue);
+  group["layers"].append(layer);
+  return group;
+}
+
 Json::Value DaliChartMargins(const Json::Value& theAxes, double theWidth, double theHeight)
 {
   // matplotlib add_axes([left, bottom, width, height]) in figure fractions
@@ -546,6 +632,99 @@ void NFmiDaliWriter::EmitPointgrids(Block& theBlock,
   if (count > 1)
     theBlock.notes.push_back("Map placed stations: " + std::to_string(count) +
                              " pointgrid layers (one per time step and own cell hour)");
+}
+
+// ----------------------------------------------------------------------
+/*!
+ * Extremes = <max text> <min text> letters of a map segment (the grid points as stations,
+ * NFmiPressParam::SetMaxMinPoints: highs and lows of the pressure field) -> one centres layer of
+ * method "persistence" per time step and own cell hour. The layer projection is the segment
+ * map (#Map) over its page rectangle, so centres outside the map are not drawn (qdpress crops
+ * the grid points to the map, StationsFromDataCropping); the layer sits in a group translated to
+ * the map corner plus the offset of the letter from the centre (the cell's place in the group
+ * rectangle, which qdpress centres at the extremum). The letters, font, size and colour come from
+ * the #Letter; qdpress's own rules (8 + 4 neighbours, the 1015 hPa separator, DistanceCheck
+ * merging, parabolic sub-grid position) are replaced by the persistence analysis, so positions
+ * and counts differ by design.
+ */
+// ----------------------------------------------------------------------
+
+void NFmiDaliWriter::EmitCentres(Block& theBlock,
+                                 NFmiPressParam* theParam,
+                                 const std::vector<SegmentStep>& theSteps,
+                                 const std::vector<TableCell>& theCells,
+                                 const std::vector<std::size_t>& theRects,
+                                 const std::string& theProducer)
+{
+  auto& param = *theParam;
+  auto& group = param.itsSymbols;
+  NFmiArea* area = param.GetGeoArea();
+  if (area == nullptr || !itsPage.IsValid())
+  {
+    theBlock.notes.push_back(
+        "Extremes without a map (#Map): qdpress has no grid points to search, not converted");
+    return;
+  }
+
+  const double gx = DaliJson::Round(theBlock.x);
+  const double gy = DaliJson::Round(theBlock.y);
+  const double areaRect[4] = {area->Left(), area->Top(), area->Right(), area->Bottom()};
+  const NFmiPoint tl = area->XYToWorldXY(area->TopLeft());
+  const NFmiPoint br = area->XYToWorldXY(area->BottomRight());
+  const double world[4] = {tl.X(), tl.Y(), br.X(), br.Y()};
+  double x0 = 0;
+  double y0 = 0;
+  const Json::Value projection =
+      DaliMapBox(area->ProjStr(), areaRect, world, itsPage.X(0), itsPage.Y(0), gx, gy, x0, y0);
+  if (projection.isNull())
+  {
+    theBlock.notes.push_back("Extremes: the segment map has no area, not converted");
+    return;
+  }
+
+  int count = 0;
+  for (std::size_t i : theRects)
+  {
+    const auto& cell = theCells[i];
+    auto* rect = group.itsParamRects[i];
+    if (cell.parts.empty())
+      continue;
+    const auto& part = cell.parts.front();
+    const std::string cls = part.json.get("class", "").asString();
+
+    for (const auto& step : theSteps)
+    {
+      if (!rect->ActiveTimeIndex(step.index))
+        continue;
+      const std::string qid = theBlock.qid + "_centres_" + std::to_string(++count);
+      NFmiMetTime t = step.time;
+      t.ChangeByHours(cell.relHour + (theBlock.localHour ? 2 : 0));
+      int day = 0;
+      int hour = 0;
+      DayAndHour(t, day, hour);
+      Json::Value at(Json::objectValue);
+      at["day"] = day;
+      at["hour"] = hour;
+      at["localtime"] = (theBlock.localHour ? "product" : "utc");
+      const Json::Value wrapper = DaliCentresGroup(qid,
+                                                   theProducer,
+                                                   ParamName(rect->itsIdentPar),
+                                                   projection,
+                                                   at,
+                                                   DaliJson::Latin1ToUtf8(Str(rect->itsMaxText)),
+                                                   DaliJson::Latin1ToUtf8(Str(rect->itsMinText)),
+                                                   cls,
+                                                   x0 + part.dx,
+                                                   y0 + part.dy);
+      theBlock.layers.append(wrapper);
+      ++itsLayerCount;
+    }
+  }
+  if (count > 0)
+    theBlock.notes.push_back(
+        "Extremes: " + std::to_string(count) +
+        " centres layers of method persistence (closed isobars, depth and tracking over all "
+        "times of the data): positions and counts differ from qdpress by design");
 }
 
 // ----------------------------------------------------------------------
