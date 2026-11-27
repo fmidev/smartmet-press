@@ -633,3 +633,46 @@ BOOST_AUTO_TEST_CASE(missing_keys_with_a_default)
   BOOST_CHECK(rep["layers"][0]["condition"].isObject() && rep["layers"][0]["condition"].empty());
   BOOST_CHECK_EQUAL(rep["copies"][1]["set"]["a_1.condition"]["switch"].asString(), "summer");
 }
+
+BOOST_AUTO_TEST_CASE(inner_layers_and_inner_counts)
+{
+  Json::StreamWriterBuilder b;
+  b["indentation"] = "";
+  // The inner timetexts differ in their keys (one has a second time, which has no "absent" value)
+  Json::Value product = parse(R"({"views":[{"layers":[
+   {"qid":"g_1","layer_type":"group","x":10,"y":5,"layers":[{"qid":"g_1_t","layer_type":"timetext","format":"%a"}]},
+   {"qid":"g_2","layer_type":"group","x":120,"y":5,"layers":[{"qid":"g_2_t","layer_type":"timetext","format":"%a","second":{"day":3}}]}]}]})");
+  DaliBlocks::Result r1;
+  DaliBlocks::ConvertRepeats(product, r1);
+  // a layer list is never a set (its layers could not be edited): not folded
+  BOOST_CHECK_EQUAL(r1.repeats, 0u);
+  BOOST_CHECK(DaliBlocks::WhyNotRepeat(product, product["views"][0]["layers"]).find("layer") !=
+              std::string::npos);
+
+  // Inner repeats with another number of position-only copies: the count and copies are set
+  Json::Value counts = parse(R"({"views":[{"layers":[
+   {"qid":"c_1","layer_type":"group","x":0,"y":0,"layers":[{"qid":"r_1","layer_type":"repeat","count":2,
+     "copies":[{},{"y":10}],"layers":[{"qid":"d_1","layer_type":"image","symbol":"s","width":4,"height":4}]}]},
+   {"qid":"c_2","layer_type":"group","x":50,"y":0,"layers":[{"qid":"r_2","layer_type":"repeat","count":3,
+     "copies":[{},{"y":10},{"y":30}],"layers":[{"qid":"d_2","layer_type":"image","symbol":"s","width":4,"height":4}]}]}]}]})");
+  DaliBlocks::Result r2;
+  DaliBlocks::ConvertRepeats(counts, r2);
+  const auto& outer = counts["views"][0]["layers"][0];
+  BOOST_REQUIRE_EQUAL(outer["layer_type"].asString(), "repeat");
+  BOOST_CHECK_EQUAL(outer["copies"][1]["set"]["r_1.count"].asInt(), 3);
+  BOOST_CHECK_EQUAL(outer["copies"][1]["set"]["r_1.copies"].size(), 3u);
+}
+
+BOOST_AUTO_TEST_CASE(missing_key_in_a_later_copy)
+{
+  // The first copy has a condition, the second not: the second sets it to {} (never null)
+  Json::Value product = parse(R"({"views":[{"layers":[
+   {"qid":"a_1","layer_type":"image","symbol":"s","x":0,"y":0,"width":4,"height":4,
+    "condition":{"switch":"summer"}},
+   {"qid":"a_2","layer_type":"image","symbol":"s","x":0,"y":20,"width":4,"height":4}]}]})");
+  DaliBlocks::Result r;
+  DaliBlocks::ConvertRepeats(product, r);
+  BOOST_REQUIRE_EQUAL(r.repeats, 1u);
+  const auto& set = product["views"][0]["layers"][0]["copies"][1]["set"]["a_1.condition"];
+  BOOST_CHECK(set.isObject() && set.empty());
+}

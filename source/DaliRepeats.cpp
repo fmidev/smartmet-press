@@ -638,6 +638,17 @@ bool ContainsRepeat(const Json::Value& theJson)
   return false;
 }
 
+bool ContainsKey(const Json::Value& theJson, const char* theKey)
+{
+  if (theJson.isObject() && theJson.isMember(theKey))
+    return true;
+  if (theJson.isObject() || theJson.isArray())
+    for (auto it = theJson.begin(); it != theJson.end(); ++it)
+      if (ContainsKey(*it, theKey))
+        return true;
+  return false;
+}
+
 // The detail of the last structural difference Diff could not handle (diagnostics)
 std::string gDiffWhy;
 
@@ -650,9 +661,11 @@ bool Replace(const Json::Value& a,
              std::vector<Path>& theOut,
              const std::string& theWhat)
 {
+  // the copies of an inner repeat can be transplanted when they name no qids (no sets)
+  const bool copies = std::find(thePath.begin(), thePath.end(), "copies") != thePath.end();
   if (thePath.size() < 2 || ContainsPositionMark(a) || ContainsPositionMark(b) ||
       ContainsRepeat(a) || ContainsRepeat(b) ||
-      std::find(thePath.begin(), thePath.end(), "copies") != thePath.end())
+      (copies && (ContainsKey(a, "set") || ContainsKey(b, "set"))))
   {
     gDiffWhy =
         (thePath.size() < 2 ? "the keys of the layer differ" : theWhat + " at " + Join(thePath));
@@ -924,6 +937,141 @@ void MarkQids(Json::Value& theLayer)
 // theTranslate: positions move with the copy (x/y of the copy); else no copy is moved and every
 // differing value, positions included, is a set (content a translation cannot move: projected
 // places, maps, path data)
+// Rename the qids of a copy to those of the first copy at the same place in the layer trees,
+// and the qid prefixes of the set keys of its inner repeats
+void CollectRenames(const Json::Value& theFirst,
+                    const Json::Value& theCopy,
+                    std::map<std::string, std::string>& theNames)
+{
+  if (theFirst.isArray() && theCopy.isArray())
+  {
+    for (Json::ArrayIndex i = 0; i < std::min(theFirst.size(), theCopy.size()); i++)
+      CollectRenames(theFirst[i], theCopy[i], theNames);
+    return;
+  }
+  if (!theFirst.isObject() || !theCopy.isObject())
+    return;
+  if (Has(theFirst, "qid", Json::stringValue) && Has(theCopy, "qid", Json::stringValue) &&
+      theFirst["qid"].asString() != theCopy["qid"].asString())
+    theNames[theCopy["qid"].asString()] = theFirst["qid"].asString();
+  if (Has(theFirst, "layers", Json::arrayValue) && Has(theCopy, "layers", Json::arrayValue))
+    CollectRenames(theFirst["layers"], theCopy["layers"], theNames);
+}
+
+void ApplyRenames(Json::Value& theJson, const std::map<std::string, std::string>& theNames)
+{
+  if (theJson.isArray())
+  {
+    for (auto& item : theJson)
+      ApplyRenames(item, theNames);
+    return;
+  }
+  if (!theJson.isObject())
+    return;
+  if (Has(theJson, "qid", Json::stringValue))
+  {
+    const auto it = theNames.find(theJson["qid"].asString());
+    if (it != theNames.end())
+      theJson["qid"] = it->second;
+  }
+  if (Has(theJson, "copies", Json::arrayValue))
+    for (auto& copy : theJson["copies"])
+      if (Has(copy, "set", Json::objectValue))
+      {
+        Json::Value set(Json::objectValue);
+        for (const auto& key : copy["set"].getMemberNames())
+        {
+          const auto dot = key.find('.');
+          const auto it = theNames.find(key.substr(0, dot));
+          set[it == theNames.end() ? key : it->second + key.substr(dot)] = copy["set"][key];
+        }
+        copy["set"] = set;
+      }
+  for (const auto& name : theJson.getMemberNames())
+    if (name != "copies")
+      ApplyRenames(theJson[name], theNames);
+}
+
+Json::Value AlignQids(const Json::Value& theFirst, const Json::Value& theCopy)
+{
+  std::map<std::string, std::string> names;
+  CollectRenames(theFirst, theCopy, names);
+  if (names.empty())
+    return theCopy;
+  Json::Value out = theCopy;
+  ApplyRenames(out, names);
+  return out;
+}
+
+std::string SetKey(const Json::Value& theBlock, const Path& thePath);
+const Json::Value& At(const Json::Value& theBlock, const Path& thePath);
+
+// A differing value whose set key cannot be written (a layer without a qid, a key with a dot, a
+// layer that differs as a whole) is set as the layers array that holds its layer, named by the
+// layer that owns the array. False if there is none that can be.
+bool Climb(std::vector<Path>& theDiffs,
+           const Json::Value& theFirst,
+           const Json::Value& theExpected,
+           const Json::Value& theActual)
+{
+  std::vector<Path> out;
+  for (auto d : theDiffs)
+  {
+    while (SetKey(theFirst, d).empty())
+    {
+      // a layer list cannot be a set (the layers would exist only in the set value)
+      return false;
+      // up to the nearest "layers" array above the value
+      std::size_t k = d.size();
+      while (k > 1 && d[k - 1] != "layers")
+        --k;
+      if (k <= 1 || k == d.size())
+        return false;
+      d.resize(k);
+      if (ContainsPositionMark(At(theExpected, d)) || ContainsPositionMark(At(theActual, d)) ||
+          ContainsRepeat(At(theExpected, d)) || ContainsRepeat(At(theActual, d)))
+        return false;
+    }
+    out.push_back(d);
+  }
+  // a path under another one is part of it
+  std::vector<Path> unique;
+  for (const auto& d : out)
+  {
+    bool under = false;
+    for (const auto& e : out)
+      under = under || (e.size() < d.size() && std::equal(e.begin(), e.end(), d.begin()));
+    if (!under && std::find(unique.begin(), unique.end(), d) == unique.end())
+      unique.push_back(d);
+  }
+  theDiffs = unique;
+  return true;
+}
+
+// The set values must not be layers or layer lists (an editor cannot select or edit layers that
+// exist only in a set value) and must not be null (a key only some copies have)
+bool LayerFree(const std::vector<Path>& theDiffs,
+               const Json::Value& theExpected,
+               const Json::Value& theActual)
+{
+  for (const auto& d : theDiffs)
+    for (const auto* side : {&theExpected, &theActual})
+    {
+      const auto& v = At(*side, d);
+      if (d.back() == "layers" || ContainsKey(v, "layers") || ContainsKey(v, "layer_type"))
+      {
+        gDiffWhy = "copies differ in their layer list";
+        return false;
+      }
+      if (v.isNull())
+      {
+        gDiffWhy = "a key only some copies have (" + Join(d) + ")";
+        return false;
+      }
+    }
+  return true;
+}
+
 // The product language (the default of a layer language)
 std::string gLanguage;
 
@@ -1028,8 +1176,13 @@ std::optional<Copy> MatchCopy(const Json::Value& theFirst,
 
   Positions pa;
   Positions pb;
-  Json::Value actual = theBlock;
+  // The copy in the names of the first copy: its layers (by position) and the set keys of its
+  // inner repeats get the qids of the first copy, so that values can be transplanted
+  const Json::Value block = AlignQids(theFirst, theBlock);
+  Json::Value actual = block;
   FillDefaults(expected, actual);
+  // the set values: the copy with the defaults written out, before the comparison marks
+  const Json::Value values = actual;
   if (!theTranslate)
   {
     for (auto& layer : expected)
@@ -1041,12 +1194,20 @@ std::optional<Copy> MatchCopy(const Json::Value& theFirst,
     if (!Diff(expected, actual, path, diffs))
       return Why("the copies differ in a way a set cannot express: " + gDiffWhy);
     Collapse(diffs, expected, actual);
+    if (!Climb(diffs, theFirst, expected, actual))
+      return Why(
+          "copies differ in their layer list (an inner layer differs in its keys, or a value has "
+          "no qid to be set by)");
+    if (!LayerFree(diffs, expected, actual))
+      return Why(gDiffWhy);
     for (const auto& d : diffs)
     {
       const auto key = SetKey(theFirst, d);
       if (key.empty())
-        return Why("a differing value is in a layer without a qid or under a key with a dot");
-      copy.sets[key] = At(theBlock, d);
+        return Why(
+            "copies differ in their layer list (an inner layer differs in its keys, or a value has "
+            "no qid to be set by)");
+      copy.sets[key] = At(values, d);
     }
     return copy;
   }
@@ -1076,6 +1237,12 @@ std::optional<Copy> MatchCopy(const Json::Value& theFirst,
   if (!Diff(expected, actual, path, diffs))
     return Why("the copies differ in a way a set cannot express: " + gDiffWhy);
   Collapse(diffs, expected, actual);
+  if (!Climb(diffs, theFirst, expected, actual))
+    return Why(
+        "copies differ in their layer list (an inner layer differs in its keys, or a value has no "
+        "qid to be set by)");
+  if (!LayerFree(diffs, expected, actual))
+    return Why(gDiffWhy);
   if (moved)
     for (const auto& d : diffs)
       if (d.back() == "d" || d.back() == "points")
@@ -1086,7 +1253,7 @@ std::optional<Copy> MatchCopy(const Json::Value& theFirst,
     if (key.empty() || d.back() == "transform")
       return Why(
           "a differing value is in a layer without a qid, under a key with a dot, or a transform");
-    copy.sets[key] = At(theBlock, d);
+    copy.sets[key] = At(values, d);
   }
   return copy;
 }

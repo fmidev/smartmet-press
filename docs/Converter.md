@@ -92,9 +92,13 @@ The converter writes the blocks of docs/press-layers.md of smartmet-plugin-wms (
     only some copies of a layer have is written out in the others with the value its absence
     means, where there is one: `condition` `{}` (always holds), superblock `settings` `{}`,
     timetext `day` 0 and `hour` 12, `language` the product language; the first copy gets it
-    written when a set names it. Other layer keys that only some copies have, a differing value
-    in a layer without a qid or under a key with a dot, and an absolute time that differs cannot
-    be a set.
+    written when a set names it. The copies are compared in the names of the first copy (the qids
+    of their layers by position, and the set keys of their inner repeats), so the `count`,
+    `copies` and `times` of inner repeats can be set (position-only copies, no sets inside). Not
+    a set, so not folded: a layer list or layers (`<qid>.layers`; layers that exist only in a set
+    value could not be selected or edited: "copies differ in their layer list"), a key only some
+    copies have without a value meaning its absence, a differing value in a layer without a qid
+    or under a key with a dot, and an absolute time that differs.
   - **Output.** The times as `{days: [...], hour}` (one hour), `{from, every, count}` (equal
     steps) or a list, in the zone of the first time (`localtime: "utc"`, `hour_tz`, else the
     product zone); copies of one time are position-only (`count`). The offsets are a `grid` when
