@@ -48,7 +48,8 @@ namespace
 // qdpress -J: parse the definition and write the Dali product instead of PostScript
 int convert(NFmiPressProduct& theProduct,
             const NFmiFileString& theDescriptionFile,
-            const std::string& theOutDir)
+            const std::string& theOutDir,
+            const std::string& theCustomersRoot)
 {
   const std::string definition = static_cast<std::string>(NFmiString(theDescriptionFile));
   std::string name = std::filesystem::path(definition).stem().string();
@@ -106,9 +107,14 @@ int convert(NFmiPressProduct& theProduct,
   }
 
   NFmiDaliWriter writer(theProduct, name, definition, NFmiDaliWriter::DefaultDataDir());
-  writer.Write(theOutDir);
+  writer.SetPrivateDataDir(NFmiDaliWriter::DefaultPrivateDataDir());
+  writer.Write(theOutDir, theCustomersRoot);
   theProduct.Close();
-  cout << "Converted " << definition << " to " << theOutDir << "/" << name << ".json" << endl;
+  if (theCustomersRoot.empty())
+    cout << "Converted " << definition << " to " << theOutDir << "/" << name << ".json" << endl;
+  else
+    cout << "Converted " << definition << " to " << theCustomersRoot << "/" << writer.Customer()
+         << "/products/converted/" << name << ".json" << endl;
   return EXIT_SUCCESS;
 }
 
@@ -128,6 +134,8 @@ void usage()
        << "  -L logfile" << endl
        << "  -s dayshift" << endl
        << "  -J outdir\tconvert to a Dali product instead of writing PostScript" << endl
+       << "  -C customersroot\twith -J: write the product and its superblocks to" << endl
+       << "\t\t<customersroot>/<customer>/ (default from press::convertercustomerspath)" << endl
 #else
        << "  -h pressdir\t(default from press::path)" << endl
        << "  -o outdir\t(default from press::outpath)" << endl
@@ -139,7 +147,7 @@ void usage()
 int domain(int argc, const char** argv)
 {
 #ifdef UNIX
-  NFmiCmdLine cmdLine(argc, argv, "nc!p!h!o!l!L!s!J!");
+  NFmiCmdLine cmdLine(argc, argv, "nc!p!h!o!l!L!s!J!C!");
 #else
   NFmiCmdLine cmdLine(argc, argv, "h!o!l!");
 #endif
@@ -254,7 +262,12 @@ int domain(int argc, const char** argv)
 
 #ifdef UNIX
     if (cmdLine.isOption('J'))
-      return convert(pressProduct, descriptionFile, cmdLine.OptionValue('J'));
+      return convert(pressProduct,
+                     descriptionFile,
+                     cmdLine.OptionValue('J'),
+                     cmdLine.isOption('C')
+                         ? std::string(cmdLine.OptionValue('C'))
+                         : NFmiSettings::Optional<std::string>("press::convertercustomerspath", ""));
 #endif
 
     if (pressProduct.ReadDescriptionFile(NFmiString(descriptionFile)))

@@ -49,11 +49,11 @@ struct Result
 
 // Convert the views of the product in place. theProductName names the definition files
 // (superblocks/converted/<product>/<n>).
-// theSymbolSets: the canonical symbol-set mappings of all products (data/converter/symbolsets.json,
+// theSymbolSets: the canonical symbol-set mappings of all products (symbolsets.json (private converter data),
 // set -> mapping). A table that differs from the canonical one of its set is not shared: it stays
 // in the cells, with a note. A set that is not listed is shared.
 //
-// theRepeats: data/converter/repeats.json, {"enabled": true, "exclude": {"<product>": "<reason>"}}.
+// theRepeats: repeats.json (private converter data), {"enabled": true, "exclude": {"<product>": "<reason>"}}.
 // Without it (or enabled false) nothing is folded; an excluded product gets a note.
 void Convert(Json::Value& theProduct,
              const std::string& theProductName,

@@ -1063,7 +1063,7 @@ const Json::Value& NFmiDaliWriter::Charts()
   if (!itsChartsRead)
   {
     itsChartsRead = true;
-    const std::string file = itsDataDir + "/charts.json";
+    const std::string file = DataFile("charts.json", false);
     std::error_code ec;
     if (std::filesystem::exists(file, ec))
       itsCharts = DaliJson::ReadFile(file);

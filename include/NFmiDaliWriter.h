@@ -101,6 +101,8 @@ class DaliProducerTable
   std::string Producer(const std::string& theDirectory) const;
   // The prefixes as written in the table
   const std::vector<std::string>& Prefixes() const { return itsOriginalPrefixes; }
+  // An extra prefix after those of the table (press::converterprefixes), ignored if present
+  void AddPrefix(const std::string& thePrefix);
 
  private:
   std::vector<std::string> itsOriginalPrefixes;
@@ -226,11 +228,25 @@ class NFmiDaliWriter
                  std::string theConverterDataDir);
 
   // Writes <outdir>/<product>.json, .report.md and .assets.txt. Throws on failure.
-  void Write(const std::string& theOutDir);
+  // With a customers root the product and its superblock definitions go to
+  // <root>/<customer>/products/converted/ and <root>/<customer>/superblocks/converted/<product>/,
+  // the customer from customers.json (default: the product name).
+  void Write(const std::string& theOutDir, const std::string& theCustomersRoot = "");
 
-  // The directory of producers.json and aliases.json: press::converterpath if set, else
-  // data/converter next to the executable, else /usr/share/smartmet/press/converter
+  // The directory of the public converter data (producers.json, aliases.json, ...):
+  // press::converterpath if set, else data/converter next to the executable, else
+  // /usr/share/smartmet/press/converter
   static std::string DefaultDataDir();
+
+  // The directory of the private, product derived converter data (repeats.json, partials.json,
+  // contourmaps.json, symbolsets.json, areas.json, customers.json): press::converterprivatepath,
+  // empty if not set. A file found there is used instead of the public one of the same name.
+  static std::string DefaultPrivateDataDir();
+  void SetPrivateDataDir(const std::string& theDir) { itsPrivateDataDir = theDir; }
+
+  // The customer of the product in customers.json (the product name if none) and the
+  // reference rewrites of customers.json applied to the written JSON
+  std::string Customer() const;
 
   // Enum names (without the class) of the keywords converted per object kind (text, timetext,
   // subimage, fixedsymbol)
@@ -405,7 +421,7 @@ class NFmiDaliWriter
                 const Group& theGroup,
                 NFmiPressImage* theImage,
                 const NFmiRectScale& theScale);
-  // A live partial with a Dali view (data/converter/partials.json): a view at the image
+  // A live partial with a Dali view (partials.json (private converter data)): a view at the image
   // rectangle including the view file; false if the partial has no view
   bool AddPartialView(Block& theBlock,
                       NFmiPressImage* theImage,
@@ -413,7 +429,7 @@ class NFmiDaliWriter
                       const std::string& theStem,
                       const std::string& theQid);
   const Json::Value& Partials();
-  // data/converter/contourmaps.json and areas.json: the live partials drawn as contourmap blocks
+  // contourmaps.json (private converter data) and areas.json: the live partials drawn as contourmap blocks
   const Json::Value& Contours();
   void AddContourMap(Block& theBlock,
                      const std::string& theKey,
@@ -547,6 +563,16 @@ class NFmiDaliWriter
   std::string itsProductName;
   std::string itsDefinitionFile;
   std::string itsDataDir;
+  std::string itsPrivateDataDir;
+
+  // The path of a converter data file: the private directory first, then the public one. A
+  // private (product derived) file missing from the private directory gets a report note.
+  std::string DataFile(const std::string& theName, bool thePrivate) const;
+  const Json::Value& CustomerTable() const;
+  std::string Rewrite(std::string theText) const;
+  mutable bool itsCustomerTableRead = false;
+  mutable Json::Value itsCustomerTable;
+  mutable std::set<std::string> itsMissingPrivate;
 
   DaliProducerTable itsProducers;
   DaliAliasTable itsAliases;
@@ -586,16 +612,16 @@ class NFmiDaliWriter
   bool itsChartsRead = false;
   Json::Value itsSymbols;  // data/converter/symbols.json (substitutes of missing symbol files)
   bool itsSymbolsRead = false;
-  Json::Value itsPartials;  // data/converter/partials.json (live partials -> Dali views)
+  Json::Value itsPartials;  // partials.json (private converter data) (live partials -> Dali views)
   bool itsPartialsRead = false;
   std::map<std::string, std::string> itsRefs;   // product refs: view name -> json: include
   Json::Value itsDefsLayers{Json::arrayValue};  // defs.layers (clip paths of partial views)
-  // Contour maps of live partials (data/converter/contourmaps.json, areas.json)
+  // Contour maps of live partials (contourmaps.json (private converter data), areas.json)
   Json::Value itsContours;
   Json::Value itsAreas;
   bool itsContoursRead = false;
   std::map<std::string, Json::Value> itsExtraFiles;  // customer path -> contents (areas, isobands)
-  mutable Json::Value itsSymbolSets;  // data/converter/symbolsets.json
+  mutable Json::Value itsSymbolSets;  // symbolsets.json (private converter data)
   mutable bool itsSymbolSetsRead = false;
   mutable DaliBlocks::Result itsBlockResult;         // the result of the last MakeProduct
 };

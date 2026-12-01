@@ -3,7 +3,7 @@
 
 Usage:
   tools/convert_all.py --qdpress ./qdpress --conf press.conf --cnf <press>/cnf \
-      --out <outdir> [--jobs 8] <products.txt | product ...>
+      --out <outdir> [--jobs 8] [--customers-root <dir>] <products.txt | product ...>
 
 A products file has one product name per line (# starts a comment). Each product is converted
 with  qdpress -c <conf> -p <p> -J <outdir> <cnf>/<p>/<p>.pre ; the output of each run goes to
@@ -39,7 +39,10 @@ def convert(args, product):
     log = os.path.join(args.out, "logs", product + ".log")
     if not os.path.exists(pre):
         return product, 1, "no definition " + pre
-    cmd = [args.qdpress, "-c", args.conf, "-p", product, "-J", args.out, pre]
+    cmd = [args.qdpress, "-c", args.conf, "-p", product, "-J", args.out]
+    if args.customers_root:
+        cmd += ["-C", args.customers_root]
+    cmd.append(pre)
     with open(log, "w", encoding="utf-8", errors="replace") as out:
         try:
             rc = subprocess.run(cmd, stdout=out, stderr=subprocess.STDOUT, timeout=args.timeout).returncode
@@ -50,7 +53,7 @@ def convert(args, product):
         lines = open(log, encoding="utf-8", errors="replace").read().splitlines()
         errors = [l for l in lines if "rror" in l]
         reason = (errors[-1] if errors else (lines[-1] if lines else "exit code %d" % rc)).strip()
-    elif not os.path.exists(os.path.join(args.out, product + ".json")):
+    elif not os.path.exists(os.path.join(args.out, product + ".report.md")):
         rc, reason = 1, "no JSON written"
     return product, rc, reason
 
@@ -72,6 +75,8 @@ def main():
     p.add_argument("--out", required=True)
     p.add_argument("--jobs", type=int, default=4)
     p.add_argument("--timeout", type=int, default=600)
+    p.add_argument("--customers-root", default="",
+                   help="write the products into <root>/<customer>/ (qdpress -C)")
     p.add_argument("products", nargs="+")
     args = p.parse_args()
     args.qdpress = os.path.abspath(args.qdpress)

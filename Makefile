@@ -84,7 +84,8 @@ install:
 	done
 	mkdir -p $(datadir)/smartmet/press/converter
 	$(INSTALL_DATA) data/converter/producers.json data/converter/aliases.json \
-		data/converter/fonts.json data/converter/charts.json $(datadir)/smartmet/press/converter/
+		data/converter/fonts.json data/converter/charts.json data/converter/symbols.json \
+		$(datadir)/smartmet/press/converter/
 
 test: all
 	cd test && $(MAKE) test

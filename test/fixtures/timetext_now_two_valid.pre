@@ -4,7 +4,7 @@
 //   qdpress -c <conf> -p timetext_now_two_valid -J <dir> test/fixtures/timetext_now_two_valid.pre
 #!PressProduct
 TuoteNimiFormaatti = DatanAikaleima/crafti1
-Data = /data/copy/smartmet/data/pal/skandinavia/pinta/querydata
+Data = /smartmet/data/pal/skandinavia/pinta/querydata
 Arkki = A4
 
 #ComputerTime

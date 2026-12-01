@@ -413,7 +413,7 @@ const Json::Value& NFmiDaliWriter::Symbols()
   if (!itsSymbolsRead)
   {
     itsSymbolsRead = true;
-    const std::string file = itsDataDir + "/symbols.json";
+    const std::string file = DataFile("symbols.json", false);
     std::error_code ec;
     if (std::filesystem::exists(file, ec))
       itsSymbols = DaliJson::ReadFile(file);

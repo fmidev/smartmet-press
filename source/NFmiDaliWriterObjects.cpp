@@ -1554,10 +1554,10 @@ const Json::Value& NFmiDaliWriter::Contours()
   {
     itsContoursRead = true;
     std::error_code ec;
-    const std::string file = itsDataDir + "/contourmaps.json";
+    const std::string file = DataFile("contourmaps.json", true);
     if (std::filesystem::exists(file, ec))
       itsContours = DaliJson::ReadFile(file);
-    const std::string areas = itsDataDir + "/areas.json";
+    const std::string areas = DataFile("areas.json", true);
     if (std::filesystem::exists(areas, ec))
       itsAreas = DaliJson::ReadFile(areas);
   }
@@ -1567,7 +1567,7 @@ const Json::Value& NFmiDaliWriter::Contours()
 // ----------------------------------------------------------------------
 /*!
  * A live partial as a weathermap block with one contour entry: the contour layers, the area, the isobands include
- * files and the smoothing come from data/converter/contourmaps.json and areas.json; the block
+ * files and the smoothing come from contourmaps.json (private converter data) and areas.json; the block
  * has the size of the partial and the image transform of the EPS. The page space clip of the
  * image is a group around the block.
  */
@@ -1659,7 +1659,7 @@ const Json::Value& NFmiDaliWriter::Partials()
   if (!itsPartialsRead)
   {
     itsPartialsRead = true;
-    const std::string file = itsDataDir + "/partials.json";
+    const std::string file = DataFile("partials.json", true);
     std::error_code ec;
     if (std::filesystem::exists(file, ec))
       itsPartials = DaliJson::ReadFile(file);

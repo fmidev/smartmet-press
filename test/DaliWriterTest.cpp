@@ -57,11 +57,12 @@ BOOST_AUTO_TEST_CASE(producer_mapping)
   // production prefix
   BOOST_CHECK_EQUAL(table.Producer("/smartmet/data/pal/skandinavia/pinta/querydata"),
                     "pal_skandinavia");
-  // local snapshot prefix
-  BOOST_CHECK_EQUAL(
-      table.Producer(
-          "/data/copy/smartmet/data/pal/skandinavia/pinta/querydata"),
-      "pal_skandinavia");
+  // an extra prefix of the host (press::converterprefixes), e.g. a local copy of the production data
+  table.AddPrefix("/data/copy/smartmet/data/");
+  table.AddPrefix("/data/copy/smartmet/data/");  // ignored, already there
+  BOOST_CHECK_EQUAL(table.Prefixes().size(), 2u);
+  BOOST_CHECK_EQUAL(table.Producer("/data/copy/smartmet/data/pal/skandinavia/pinta/querydata"),
+                    "pal_skandinavia");
   // trailing slash and case (qdpress lower cases Data paths)
   BOOST_CHECK_EQUAL(table.Producer("/smartmet/data/press/pointforecast/querydata/"),
                     "press_pointforecast");

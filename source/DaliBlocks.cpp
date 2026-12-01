@@ -1019,7 +1019,7 @@ void Convert(Json::Value& theProduct,
                                 exclude[theProductName].asString());
     else
     {
-      // data/converter/repeats.json "folds": {"<product>": ["<qid of a first copy>", ...]}
+      // repeats.json (private converter data) "folds": {"<product>": ["<qid of a first copy>", ...]}
       std::set<std::string> excluded;
       const auto& folds = theRepeats["folds"];
       if (folds.isObject() && folds[theProductName].isArray())

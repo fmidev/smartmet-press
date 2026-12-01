@@ -286,6 +286,15 @@ void DaliProducerTable::Set(const Json::Value& theTable)
     itsProducers[Relative(name)] = producers[name].asString();
 }
 
+void DaliProducerTable::AddPrefix(const std::string& thePrefix)
+{
+  if (std::find(itsOriginalPrefixes.begin(), itsOriginalPrefixes.end(), thePrefix) !=
+      itsOriginalPrefixes.end())
+    return;
+  itsOriginalPrefixes.push_back(thePrefix);
+  itsPrefixes.push_back(DaliJson::Latin1ToLower(thePrefix));
+}
+
 std::string DaliProducerTable::Relative(const std::string& theDirectory) const
 {
   std::string dir = DaliJson::Latin1ToLower(theDirectory);
@@ -484,6 +493,61 @@ std::string NFmiDaliWriter::DefaultDataDir()
       return dir.string();
   }
   return "/usr/share/smartmet/press/converter";
+}
+
+std::string NFmiDaliWriter::DefaultPrivateDataDir()
+{
+  return NFmiSettings::Optional<std::string>("press::converterprivatepath", "");
+}
+
+std::string NFmiDaliWriter::DataFile(const std::string& theName, bool thePrivate) const
+{
+  std::error_code ec;
+  if (!itsPrivateDataDir.empty())
+  {
+    const std::string file = itsPrivateDataDir + "/" + theName;
+    if (std::filesystem::exists(file, ec))
+      return file;
+  }
+  if (thePrivate)
+    itsMissingPrivate.insert(theName);
+  return itsDataDir + "/" + theName;
+}
+
+const Json::Value& NFmiDaliWriter::CustomerTable() const
+{
+  if (!itsCustomerTableRead)
+  {
+    itsCustomerTableRead = true;
+    std::error_code ec;
+    const std::string file = DataFile("customers.json", true);
+    if (std::filesystem::exists(file, ec))
+      itsCustomerTable = DaliJson::ReadFile(file);
+  }
+  return itsCustomerTable;
+}
+
+std::string NFmiDaliWriter::Customer() const
+{
+  const auto& customer = CustomerTable()["customers"][itsProductName];
+  return customer.isString() ? customer.asString() : itsProductName;
+}
+
+// The reference rewrites of customers.json ([{"from": ..., "to": ...}], in order) on the
+// serialised JSON: material shared by several customers referred to by its shared location
+std::string NFmiDaliWriter::Rewrite(std::string theText) const
+{
+  for (const auto& rewrite : CustomerTable()["rewrites"])
+  {
+    const std::string from = rewrite["from"].asString();
+    const std::string to = rewrite["to"].asString();
+    if (from.empty())
+      continue;
+    for (auto pos = theText.find(from); pos != std::string::npos;
+         pos = theText.find(from, pos + to.size()))
+      theText.replace(pos, from.size(), to);
+  }
+  return theText;
 }
 
 std::size_t NFmiDaliWriter::LineOf(std::size_t theOffset) const
@@ -1189,7 +1253,7 @@ Json::Value NFmiDaliWriter::MakeProduct() const
   Json::Value repeats;
   {
     std::error_code ec;
-    const std::string file = itsDataDir + "/repeats.json";
+    const std::string file = DataFile("repeats.json", true);
     if (std::filesystem::exists(file, ec))
       repeats = DaliJson::ReadFile(file);
   }
@@ -1203,7 +1267,7 @@ const Json::Value& NFmiDaliWriter::SymbolSets() const
   {
     itsSymbolSetsRead = true;
     std::error_code ec;
-    const std::string file = itsDataDir + "/symbolsets.json";
+    const std::string file = DataFile("symbolsets.json", true);
     if (std::filesystem::exists(file, ec))
       itsSymbolSets = DaliJson::ReadFile(file);
   }
@@ -1545,12 +1609,24 @@ std::string NFmiDaliWriter::MakeReport() const
   return out.str();
 }
 
-void NFmiDaliWriter::Write(const std::string& theOutDir)
+void NFmiDaliWriter::Write(const std::string& theOutDir, const std::string& theCustomersRoot)
 {
   DaliEnglishWeekdays() = DaliEnglishWeekdayUse();
-  itsProducers.Load(itsDataDir + "/producers.json");
-  itsAliases.Load(itsDataDir + "/aliases.json");
-  itsFonts.Load(itsDataDir + "/fonts.json");
+  itsProducers.Load(DataFile("producers.json", false));
+  // Extra querydata prefixes of the host, e.g. the root of a local copy of the production data
+  {
+    std::stringstream prefixes(NFmiSettings::Optional<std::string>("press::converterprefixes", ""));
+    std::string prefix;
+    while (std::getline(prefixes, prefix, ','))
+    {
+      prefix.erase(0, prefix.find_first_not_of(" \t"));
+      prefix.erase(prefix.find_last_not_of(" \t") + 1);
+      if (!prefix.empty())
+        itsProducers.AddPrefix(prefix);
+    }
+  }
+  itsAliases.Load(DataFile("aliases.json", false));
+  itsFonts.Load(DataFile("fonts.json", false));
 
   ReadPreprocessed();
   itsTokens = DaliScanKeywordTokens(itsText);
@@ -1607,8 +1683,29 @@ void NFmiDaliWriter::Write(const std::string& theOutDir)
         "English Ww (two letters, Mo) and Www (three letters) in one product: Dali has one short "
         "weekday name list, both print three letters (no press.names override)");
 
+  // With a customers root the product and its superblocks go to the customer directory
+  const std::string customerDir =
+      theCustomersRoot.empty() ? std::string() : theCustomersRoot + "/" + Customer();
   const std::string base = theOutDir + "/" + itsProductName;
-  WriteWholeFile(base + ".json", DaliJson::ToString(MakeProduct()));
+  {
+    const std::string product = Rewrite(DaliJson::ToString(MakeProduct()));
+    if (customerDir.empty())
+      WriteWholeFile(base + ".json", product);
+    else
+    {
+      const std::string dir = customerDir + "/products/converted";
+      std::filesystem::create_directories(dir);
+      WriteWholeFile(dir + "/" + itsProductName + ".json", product);
+    }
+  }
+  for (const auto& name : itsMissingPrivate)
+    itsNotes.push_back("`" + name + "` is not in the private converter data directory (" +
+                       (itsPrivateDataDir.empty() ? std::string("press::converterprivatepath not set")
+                                                  : DaliJson::Latin1ToUtf8(itsPrivateDataDir)) +
+                       "): generic defaults");
+  if (!customerDir.empty())
+    itsNotes.push_back("Written to the customer `" + Customer() + "` (" +
+                       DaliJson::Latin1ToUtf8(customerDir) + ")");
   WriteWholeFile(base + ".report.md", MakeReport());
   std::string assets;
   if (!itsAssets.empty())
@@ -1622,12 +1719,14 @@ void NFmiDaliWriter::Write(const std::string& theOutDir)
   std::map<std::string, Json::Value> blockFiles = itsExtraFiles;
   for (const auto& file : itsBlockResult.files)
     blockFiles[file.first] = file.second;
+  const std::string ownSuperblocks = "superblocks/converted/" + itsProductName + "/";
   for (const auto& file : blockFiles)
   {
-    const std::string name = theOutDir + "/" + file.first;
+    const bool own = (!customerDir.empty() && file.first.rfind(ownSuperblocks, 0) == 0);
+    const std::string name = (own ? customerDir : theOutDir) + "/" + file.first;
     std::filesystem::create_directories(std::filesystem::path(name).parent_path());
     const std::string tmp = name + "." + itsProductName + ".tmp";
-    WriteWholeFile(tmp, DaliJson::ToString(file.second));
+    WriteWholeFile(tmp, Rewrite(DaliJson::ToString(file.second)));
     std::filesystem::rename(tmp, name);
   }
 
@@ -1638,7 +1737,7 @@ void NFmiDaliWriter::Write(const std::string& theOutDir)
     const std::string name = theOutDir + "/mappings/" + file.first + ".json";
     std::filesystem::create_directories(std::filesystem::path(name).parent_path());
     const std::string tmp = name + "." + itsProductName + ".tmp";
-    WriteWholeFile(tmp, DaliJson::ToString(file.second));
+    WriteWholeFile(tmp, Rewrite(DaliJson::ToString(file.second)));
     std::filesystem::rename(tmp, name);
   }
 }

@@ -1,8 +1,7 @@
 {
-  "comment": "qdpress -J: querydata directory -> Dali producer. Keys are relative to one of the prefixes, lower case, without a trailing slash. Unmapped directories become 'unmapped:<dir>' and a report entry.",
+  "comment": "qdpress -J: querydata directory -> Dali producer. Keys are relative to one of the prefixes (more from press::converterprefixes, e.g. the root of a local copy of the production data), lower case, without a trailing slash. Unmapped directories become 'unmapped:<dir>' and a report entry.",
   "prefixes": [
-    "/smartmet/data/",
-    "/data/copy/smartmet/data/"
+    "/smartmet/data/"
   ],
   "producers": {
     "pal/skandinavia/pinta/querydata": "pal_skandinavia",

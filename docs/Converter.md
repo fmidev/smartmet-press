@@ -6,8 +6,16 @@ in the WMS plugin, branch `dalipress`). It is a migration tool: the PostScript p
 (byte-identical EPS without `-J`).
 
 ```
-qdpress -c press.conf -p <product> -J <outdir> <cnfdir>/<product>/<product>.pre
+qdpress -c press.conf -p <product> -J <outdir> [-C <customers root>] <cnfdir>/<product>/<product>.pre
 ```
+
+With `-C <customers root>` (or `press::convertercustomerspath`) the product and its superblock
+definitions are written straight into its Dali customer directory:
+`<customers root>/<customer>/products/converted/<product>.json` and
+`<customers root>/<customer>/superblocks/converted/<product>/<n>.json`, where `<customer>` comes
+from `customers.json` of the private converter data (below; the product name if the product is not
+listed). The other outputs stay in `<outdir>`. In the private configuration repository the
+customers root is its `customers/` directory.
 
 The parser loads all querydata of the product while it reads the definition, so the conversion
 runs only where the product's data directories exist. A missing or empty data directory stops
@@ -27,15 +35,15 @@ rest of the product is converted.
 
 | File | Contents |
 |---|---|
-| `<outdir>/<product>.json` | The Dali product (UTF-8, keys sorted, deterministic for the same definition, data and day). |
+| `<outdir>/<product>.json` | The Dali product (UTF-8, keys sorted, deterministic for the same definition, data and day); with `-C` in the customer directory instead. |
 | `<outdir>/<product>.report.md` | What was not converted, see below. |
 | `<outdir>/<product>.assets.txt` | Asset manifest (EPS images, symbols, text files) for the asset batch, see below. |
-| `<outdir>/settings.json` | The customer settings (switches and variables) from `season_status.txt`, see Conditions. It belongs to `dali/customers/press/press/settings.json`. |
-| `<outdir>/mappings/<table>.json` | Shared MultiMapping rules files of `multisymbol` cells (one per `.inc` and symbol set, the same contents from every product using them). They belong to `dali/customers/press/mappings/` of the customer. |
+| `<outdir>/settings.json` | The customer settings (switches and variables) from `season_status.txt`, see Conditions. It belongs to `press/settings.json` of the customer, or the shared `dali/resources/press/settings.json`. |
+| `<outdir>/mappings/<table>.json` | Shared MultiMapping rules files of `multisymbol` cells (one per `.inc` and symbol set, the same contents from every product using them). They belong to `mappings/` of the customer, or to the shared `dali/resources/mappings/`. |
 
-| `<outdir>/symbols/<set>/mapping.json` | Symbol-set mappings of the weather symbol tables of `weathermap` blocks (`<set>` is the directory of the symbols, for example `converted/symbols/FMI/Weather/Classic`). They belong to `dali/customers/press/symbols/<set>/`. |
-| `<outdir>/superblocks/converted/<product>/<n>.json` | Superblock definitions of the repeated structures of the product. They belong to `dali/customers/press/superblocks/`. |
-| `<outdir>/areas/<name>.json`, `layers/isobands/converted/<partial>.json`, `layers/isolines/converted/<partial>.json` | Area presets and contour definitions of the live partials drawn as `weathermap` contours (data/converter/areas.json, contourmaps.json). They belong to `dali/customers/press/`. |
+| `<outdir>/symbols/<set>/mapping.json` | Symbol-set mappings of the weather symbol tables of `weathermap` blocks (`<set>` is the directory of the symbols, for example `converted/symbols/FMI/Weather/Classic`). They belong to `symbols/<set>/` of the customer or of `dali/resources/`. |
+| `<outdir>/superblocks/converted/<product>/<n>.json` | Superblock definitions of the repeated structures of the product. They belong to `superblocks/` of the customer (with `-C` they are written there). |
+| `<outdir>/areas/<name>.json`, `layers/isobands/converted/<partial>.json`, `layers/isolines/converted/<partial>.json` | Area presets and contour definitions of the live partials drawn as `weathermap` contours (areas.json, contourmaps.json of the private converter data). They belong to the customer or to `dali/resources/`. |
 
 `<product>` is the base name of the `.pre` file.
 
@@ -52,7 +60,7 @@ The converter writes the blocks of docs/press-layers.md of smartmet-plugin-wms (
   weather symbol tables (value to symbol, one directory) are written once as the mapping of the
   set (`symbols/<set>/mapping.json`) and the cell names the set. Pointgrids with their own
   conditions, other stations or cells stay pointgrids.
-- A live partial listed in data/converter/contourmaps.json (the simple contour families of
+- A live partial listed in contourmaps.json (private converter data) (the simple contour families of
   `pal_skandinavia` and ECMWF) is a `weathermap` with one `contours` entry: area preset, the
   isobands/isolines as include files, `smoothing` (`shape2ps` where the old view had the box
   smoother, else the explicit smoother/filter). The block has the pixel size of the partial and the
@@ -107,7 +115,7 @@ The converter writes the blocks of docs/press-layers.md of smartmet-plugin-wms (
     (`segment_2_timetext_1_repeat`). The layers that the sets of a repeat name are not folded
     again inside it. The clip paths of the defs that moved copies no longer use are removed (one
     clip moves with its copy). Copies that differ in nothing are not a repeat.
-  - **Configuration.** `data/converter/repeats.json`: `{"enabled": true, "exclude":
+  - **Configuration.** `repeats.json` of the private converter data: `{"enabled": true, "exclude":
     {"<product>": "<reason>"}, "folds": {"<product>": ["<qid>", ...]}}`; without the file
     nothing is folded. `exclude` keeps a whole product flat (its report says why). `folds` lists
     layers that are not folded with scattered copies: such a fold draws the copies at one place in
@@ -278,7 +286,7 @@ The converter writes the blocks of docs/press-layers.md of smartmet-plugin-wms (
       sun algorithms differ by 1-4 minutes (`Fmi::Astronomy`, known since milestone 3).
     - A sun time section (a title text segment, one segment per town with a `SunRise` and a `SunSet`
       under the town name, and a rule of the black 1x1_dot image, as in a local paper) becomes one instance
-      of the `sun_times` superblock of the press customer (`definition: "sun_times"`, settings
+      of the shared `sun_times` superblock (`definition: "sun_times"`, settings
       `title`, `day`, `format`, `font`, `title_size`, `size`, `step`, `width`, `towns`), when the
       layout is that of the superblock: the columns on one row from left to right, one font and
       size (name weight 600, times 300), the title and the rule at the superblock positions.
@@ -448,7 +456,7 @@ The tools are kept with the private press material (not in this repository):
   files without a usable `%%BoundingBox` are listed; the converter itself leaves out a fixed
   symbol whose file does not exist (qdpress draws nothing).
 - `partials.py <customer dir>/symbols/converted/assets.json <customer dir> --table
-  partials.json --mapping data/converter/partials.json` finds the generator of every live
+  partials.json --mapping <private converter data>/partials.json` finds the generator of every live
   partial in the production partials scripts (`run-data-press`) and writes a Dali *view file*
   `<customer>/layers/partials/<view>.json` for it (`producer`, `projection` with its own `xsize`
   and `ysize`, `layers`; no qids on the generated contours, so one page may draw a view several
@@ -678,26 +686,51 @@ a bench product as small rectangles.
 
 ## Mapping tables
 
-`data/converter/` (installed to `/usr/share/smartmet/press/converter`; the converter uses
-`press::converterpath` if set, else `data/converter` next to the `qdpress` executable, else the
-installed directory):
+The converter reads its tables from two directories, a file at a time: the private one first, then
+the public one.
 
-- `producers.json`: `prefixes` (`/smartmet/data/` and the local snapshot prefix) and `producers`
-  (directory relative to a prefix, lower case, no trailing slash → Dali producer).
+- **Public** `data/converter/` of this repository (installed to
+  `/usr/share/smartmet/press/converter`; the converter uses `press::converterpath` if set, else
+  `data/converter` next to the `qdpress` executable, else the installed directory): the generic
+  tables `producers.json`, `aliases.json`, `fonts.json`, `charts.json`, `symbols.json`.
+- **Private** `press::converterprivatepath` of the qdpress configuration (not set: none): the
+  tables derived from the production products and newspapers, kept in the private press
+  configuration repository (`converter/`): `repeats.json`, `partials.json`, `contourmaps.json`,
+  `symbolsets.json`, `areas.json`, `customers.json`. A file found there is used instead of a
+  public one of the same name. Without a private file the conversion still works with the
+  generic default (no folds, no live partials as views, no contour maps of partials, no symbol
+  set mappings, no areas, every product its own customer, no rewrites), and the report notes
+  `` `<file>` is not in the private converter data directory ``.
+
+The tables:
+
+- `producers.json`: `prefixes` (`/smartmet/data/`) and `producers` (directory relative to a
+  prefix, lower case, no trailing slash → Dali producer). `press::converterprefixes` adds prefixes
+  of the host, comma separated, after those of the file, for example the root of a local copy of
+  the production data (`press::converterprefixes = /data/copy/smartmet/data/`); the image
+  bounding boxes are also searched under the other prefixes.
 - `aliases.json`: generated from the `ConvertDefText` functions (string literals in
   `NFmiString("...")` and in `== "..."` comparisons, commented out functions skipped) with
   `data/converter/make_aliases.py source data/converter/aliases.json`; regenerate it when keywords
   change.
-- `fonts.json`: PostScript font name → `{family, weight, style}` (CSS).
+- `fonts.json`: PostScript font name → `{family, weight, style}` (CSS). Font names only; font
+  data is never part of the converter.
 - `charts.json`: graph partials → `chart` layers: `templates` (`fractiles`,
   `month_precipitation`, `year_precipitation`: matplotlib `axes`, `period`, `series`, `x_axis`,
   `y_axis`, `grid`, `frame`, `title`, report `notes`), `partials` (EPS base name → `template`,
   `location` = the coordinates the production scripts use, `language`) and the `styles` of the
   chart classes. Add a partial when a `do_*` script gets a new place.
-- `partials.json`: live partials → Dali views (written by `partials.py`, see "Asset batch,
-  partials and texts"): `views` (partial file stem → `view`, `xsize`, `ysize`, `at`,
+- `symbols.json`: substitutes of symbols missing from a qdpress symbol set.
+- `partials.json` (private): live partials → Dali views (written by `partials.py`, see "Asset
+  batch, partials and texts"): `views` (partial file stem → `view`, `xsize`, `ysize`, `at`,
   `producers`), `stamped` (time stamped copies), `images` (partials without a view, with the
   reason). Without the file every live partial stays an image (the report notes it).
+- `repeats.json`, `contourmaps.json`, `symbolsets.json`, `areas.json` (private): the repeat folds
+  per product, the contour maps of live partials, the symbol-set mappings and the area presets.
+- `customers.json` (private): `customers` (product → Dali customer, for `-C`) and `rewrites`
+  (`[{"from": ..., "to": ...}]`, applied in order to the text of every JSON file the converter
+  writes): references to material shared by several customers point to its shared location, for
+  example `converted/symbols/<set>/` → `press/<group>/` under `dali/resources/press/`.
 
 ## Batch conversion
 
@@ -712,8 +745,8 @@ tools/convert_all.py --qdpress ./qdpress --conf <press.conf> \
 ```
 
 where `products.txt` lists the active products (one per line) and `<press.conf>` is
-the qdpress configuration of the press tree with `outpath`, `logpath`, `tmppath` and `symbolcachepath`
-pointed to scratch directories.
+the qdpress configuration of the press tree with `outpath`, `logpath`, `tmppath` and
+`symbolcachepath` pointed to scratch directories.
 
 ## Tests
 
@@ -721,8 +754,8 @@ pointed to scratch directories.
 format translation (with the printed values compared to qdpress's), the Mapping and colour
 ranges (every value 0.01 apart from -6 to 110 maps like `NFmiParamMapping::Map`), MultiMapping
 row parsing and `when` entries, the season variables, missing values through the Mapping (`DaliCellsTest`); JSON escaping and
-ISO-8859-1 to UTF-8 (`DaliJsonTest`), the page transform, the producer table with both path
-prefixes, the alias table and the keyword scanner (`DaliWriterTest`), the time format translator
+ISO-8859-1 to UTF-8 (`DaliJsonTest`), the page transform, the producer table with an extra path
+prefix, the alias table and the keyword scanner (`DaliWriterTest`), the time format translator
 table, the format masks, the text baseline, PostScript text decoding, colours, the font table and
 that every handled keyword exists (`DaliTextTest`); the directive to condition translation
 (dates, weekdays, run hours, switches, negations, conjunctions), the marker pairing, empty
