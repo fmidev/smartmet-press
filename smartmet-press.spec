@@ -2,8 +2,8 @@
 %define RPMNAME smartmet-%{BINNAME}
 Summary: Press Weather Chart Renderer
 Name: %{RPMNAME}
-Version: 26.12.3
-Release: 3%{?dist}.fmi
+Version: 26.12.4
+Release: 1%{?dist}.fmi
 License: FMI
 Group: Development/Tools
 URL: https://github.com/fmidev/smartmet-press
@@ -54,6 +54,13 @@ rm -rf $RPM_BUILD_ROOT
 %{_datadir}/smartmet/press/converter/*.json
 
 %changelog
+* Fri Dec 4 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.4-1.fmi
+- qdpress -J converts a qdpress product to a Dali press product (tables, texts, time texts,
+  images, pointgrids, extremes, pressure centres, charts, conditions, weathermap blocks,
+  superblocks and repeat layers) with a report of what could not be converted
+- The converter mapping tables are installed in /usr/share/smartmet/press/converter
+- Without -J qdpress writes the same PostScript as before (requires jsoncpp)
+
 * Thu Dec 3 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.3-3.fmi
 - Convert station local times to UTC with UTCTime instead of LocalTime(-lon)
 
