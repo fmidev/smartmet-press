@@ -2,7 +2,7 @@
 %define RPMNAME smartmet-%{BINNAME}
 Summary: Press Weather Chart Renderer
 Name: %{RPMNAME}
-Version: 26.12.4
+Version: 26.12.8
 Release: 1%{?dist}.fmi
 License: FMI
 Group: Development/Tools
@@ -54,6 +54,9 @@ rm -rf $RPM_BUILD_ROOT
 %{_datadir}/smartmet/press/converter/*.json
 
 %changelog
+* Tue Dec  8 2026 Andris Pavēnis <andris.pavenis@fmi.fi> 26.12.8-1.fmi
+- Repackage
+
 * Fri Dec 4 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.4-1.fmi
 - qdpress -J converts a qdpress product to a Dali press product (tables, texts, time texts,
   images, pointgrids, extremes, pressure centres, charts, conditions, weathermap blocks,
