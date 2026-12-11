@@ -4,7 +4,7 @@ Summary: Press Weather Chart Renderer
 Name: %{RPMNAME}
 Version: 26.12.8
 Release: 1%{?dist}.fmi
-License: FMI
+License: MIT
 Group: Development/Tools
 URL: https://github.com/fmidev/smartmet-press
 Source0: %{name}.tar.gz
